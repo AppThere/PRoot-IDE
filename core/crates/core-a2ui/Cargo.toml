@@ -1,0 +1,17 @@
+[package]
+name = "core-a2ui"
+description = "A2UI message validation, surface state and helper-tool compilation (section 11)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+core-security.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
