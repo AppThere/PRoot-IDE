@@ -67,3 +67,9 @@ dist/update-test/
 
 # Rust build output
 /core/target/
+
+# Kotlin shell build output
+/shell/build/
+/shell/*/build/
+/shell/.gradle/
+/shell/.kotlin/
