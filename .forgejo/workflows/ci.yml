@@ -1,0 +1,83 @@
+# CI on Forgejo Actions (STD-005). Runs on every push and merge request.
+# Uses only container images, so any Linux runner with the docker or podman
+# backend works; macOS, Windows, Android and GPU runners join later (spec 14.4).
+name: ci
+
+on:
+  push:
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  core:
+    runs-on: docker
+    container:
+      image: rust:1-trixie
+    steps:
+      - name: Tools for JavaScript actions
+        run: apt-get update -qq && apt-get install -y -qq nodejs >/dev/null
+      - uses: actions/checkout@v4
+      - name: Toolchain components
+        run: rustup component add rustfmt clippy
+      - name: Format
+        working-directory: core
+        run: cargo fmt --all --check
+      - name: Lint (STD-010)
+        working-directory: core
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Generated protocol types are current (ARC-011)
+        working-directory: core
+        run: cargo run -q -p protocol-codegen -- --check
+      - name: Tests, one crate at a time
+        working-directory: core
+        run: |
+          # Crate directories are named after their packages.
+          for c in $(ls crates); do
+            echo "::group::$c"
+            cargo test -q -p "$c" -j 4
+            echo "::endgroup::"
+          done
+
+  shell:
+    runs-on: docker
+    container:
+      image: rust:1-trixie
+    steps:
+      - name: JDK and tools for JavaScript actions
+        run: apt-get update -qq && apt-get install -y -qq nodejs openjdk-21-jdk-headless >/dev/null
+      - uses: actions/checkout@v4
+      - name: Build appd for the end-to-end test
+        working-directory: core
+        run: cargo build -q -p appd
+      - name: Shell tests (unit, golden, screenshots, end-to-end)
+        working-directory: shell
+        run: ./gradlew --no-daemon desktopTest :shell-desktop:test
+      - name: Keep screenshots and test reports
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: shell-test-output
+          path: |
+            shell/*/build/screenshots
+            shell/*/build/reports/tests
+
+  traceability:
+    runs-on: docker
+    container:
+      image: rust:1-trixie
+    steps:
+      - name: Tools for JavaScript actions
+        run: apt-get update -qq && apt-get install -y -qq nodejs >/dev/null
+      - uses: actions/checkout@v4
+      - name: Requirement coverage report (STD-001)
+        run: scripts/req-coverage.sh | tee requirement-coverage.md
+      - name: "Release gate: every MUST requirement is tested"
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: scripts/req-coverage.sh --strict
+      - uses: actions/upload-artifact@v3
+        with:
+          name: requirement-coverage
+          path: requirement-coverage.md
