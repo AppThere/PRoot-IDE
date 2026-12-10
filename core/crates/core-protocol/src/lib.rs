@@ -5,6 +5,7 @@
 //! This file only adds the generic JSON-RPC 2.0 envelope, which carries no
 //! protocol-specific fields, and the version-compatibility rule.
 
+#[rustfmt::skip]
 mod generated;
 pub mod rpc;
 

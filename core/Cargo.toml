@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core-security", "crates/protocol-codegen", "crates/core-protocol", "crates/core-ai", "crates/core-ide", "crates/core-skills", "crates/core-a2ui", "crates/core-sched", "crates/core-agent"]
+members = ["crates/core-security", "crates/protocol-codegen", "crates/core-protocol", "crates/core-ai", "crates/core-ide", "crates/core-skills", "crates/core-a2ui", "crates/core-sched", "crates/core-agent", "crates/core-infer", "crates/core-forge"]
 
 [workspace.package]
 version = "0.1.0"

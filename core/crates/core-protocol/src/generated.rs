@@ -68,11 +68,7 @@ pub struct A2uiActionParams {
     pub name: String,
     #[serde(rename = "sessionId")]
     pub session_id: String,
-    #[serde(
-        rename = "sourceComponentId",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(rename = "sourceComponentId", default, skip_serializing_if = "Option::is_none")]
     pub source_component_id: Option<String>,
     #[serde(rename = "surfaceId")]
     pub surface_id: String,
@@ -109,7 +105,8 @@ pub struct AssistantMessageItem {
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-pub struct Empty {}
+pub struct Empty {
+}
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct FsEntry {
@@ -177,11 +174,7 @@ pub struct ItemAddedEvent {
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct ModelInfo {
-    #[serde(
-        rename = "contextLength",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(rename = "contextLength", default, skip_serializing_if = "Option::is_none")]
     pub context_length: Option<u64>,
     #[serde(rename = "id")]
     pub id: String,
@@ -292,11 +285,7 @@ pub struct SessionCreateParams {
     /// Model id; defaults to the `coder` role.
     #[serde(rename = "model", default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
-    #[serde(
-        rename = "permissionMode",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(rename = "permissionMode", default, skip_serializing_if = "Option::is_none")]
     pub permission_mode: Option<PermissionMode>,
     #[serde(rename = "title", default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
@@ -605,11 +594,7 @@ pub struct UsageInfo {
     #[serde(rename = "outputTokens")]
     pub output_tokens: u64,
     /// AGT-009; absent means unlimited.
-    #[serde(
-        rename = "tokenBudget",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(rename = "tokenBudget", default, skip_serializing_if = "Option::is_none")]
     pub token_budget: Option<u64>,
 }
 
