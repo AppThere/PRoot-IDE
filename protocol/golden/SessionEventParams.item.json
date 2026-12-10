@@ -1,0 +1,1 @@
+{"sessionId":"s1","event":{"type":"item_added","item":{"kind":"tool_call","id":"t1","toolName":"bash","arguments":{"command":"cargo test"},"status":"pending_approval","riskClass":"mutating"}}}

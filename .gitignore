@@ -64,3 +64,6 @@ dist/runtime-bundles/sources/
 
 # Generated local in-app update test artifacts.
 dist/update-test/
+
+# Rust build output
+/core/target/

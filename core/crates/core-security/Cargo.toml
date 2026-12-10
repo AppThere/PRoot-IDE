@@ -1,0 +1,21 @@
+[package]
+name = "core-security"
+description = "Permission policy, shell-command classification, host policy and secret redaction (spec section 3.3 and 12)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+regex.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+serde_json.workspace = true

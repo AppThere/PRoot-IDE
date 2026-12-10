@@ -1,0 +1,1 @@
+{"sessionId":"0b6c","title":"Fix the parser","cwd":"/home/u/proj","state":"waiting_on_user","permissionMode":"ask","model":"qwen2.5-coder:7b","sessionFile":"/home/u/.local/share/app/sessions/x.jsonl","contextFiles":["/home/u/proj/AGENTS.md"],"usage":{"inputTokens":1200,"outputTokens":340,"costUsd":0.0,"tokenBudget":200000}}

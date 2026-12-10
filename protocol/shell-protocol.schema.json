@@ -1,0 +1,277 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "app:shell-protocol",
+  "title": "Shell protocol",
+  "description": "JSON-RPC 2.0 payloads between a Shell and the Core (ARC-010). Single source of truth: Rust and Kotlin types are generated from this file (ARC-011). Edit it, then run `cargo run -p protocol-codegen` in core/.",
+  "x-protocol-version": "0.1.0",
+  "x-methods": {
+    "core.hello": { "params": "HelloParams", "result": "HelloResult", "doc": "First call on every connection. The Shell refuses a Core with a different major version (ARC-012)." },
+    "session.create": { "params": "SessionCreateParams", "result": "SessionInfo", "doc": "Start a new agent session in a workspace." },
+    "session.list": { "params": "Empty", "result": "SessionListResult", "doc": "List sessions hosted by this Core." },
+    "session.get": { "params": "SessionRef", "result": "SessionSnapshot", "doc": "Full transcript and state of one session, used when a Shell attaches." },
+    "session.prompt": { "params": "SessionTextParams", "result": "PromptResult", "doc": "Send a user prompt. If the agent is running it is queued as a follow-up." },
+    "session.steer": { "params": "SessionTextParams", "result": "Ack", "doc": "Inject a message read at the next turn without aborting (AGT-006)." },
+    "session.followUp": { "params": "SessionTextParams", "result": "Ack", "doc": "Queue a message delivered when the agent would otherwise stop (AGT-006)." },
+    "session.abort": { "params": "SessionRef", "result": "Ack", "doc": "Cancel the running turn." },
+    "session.setPermissionMode": { "params": "SetPermissionModeParams", "result": "Ack", "doc": "Change the permission mode (section 3.3)." },
+    "a2ui.action": { "params": "A2uiActionParams", "result": "Ack", "doc": "A user action on an A2UI surface (A2U-021)." },
+    "fs.list": { "params": "PathParams", "result": "FsListResult", "doc": "List a directory inside a workspace." },
+    "fs.read": { "params": "PathParams", "result": "FsReadResult", "doc": "Read a text file (or its live buffer)." },
+    "models.list": { "params": "Empty", "result": "ModelListResult", "doc": "Configured models and their roles (PRV-004)." }
+  },
+  "x-notifications": {
+    "session.event": { "params": "SessionEventParams", "doc": "Ordered stream of agent events for one session." },
+    "a2ui.message": { "params": "A2uiMessageParams", "doc": "An A2UI agent-to-renderer message (A2U-025)." }
+  },
+  "$defs": {
+    "Empty": { "type": "object", "properties": {} },
+    "Ack": { "type": "object", "properties": { "ok": { "type": "boolean" } }, "required": ["ok"] },
+
+    "HelloParams": {
+      "type": "object",
+      "properties": {
+        "protocolVersion": { "type": "string", "description": "Semantic version of the protocol the Shell was built against." },
+        "clientName": { "type": "string" }
+      },
+      "required": ["protocolVersion", "clientName"]
+    },
+    "HelloResult": {
+      "type": "object",
+      "properties": {
+        "protocolVersion": { "type": "string" },
+        "coreVersion": { "type": "string" },
+        "platform": { "type": "string", "description": "linux, windows, macos or android." },
+        "a2uiCatalogs": { "type": "array", "items": { "type": "string" }, "description": "A2UI catalog IDs the Core may emit." },
+        "localOnly": { "type": "boolean", "description": "Cloud providers are refused (PRV-005)." }
+      },
+      "required": ["protocolVersion", "coreVersion", "platform", "a2uiCatalogs", "localOnly"]
+    },
+
+    "PermissionMode": { "type": "string", "enum": ["read_only", "ask", "sandboxed_auto", "unrestricted"] },
+    "SessionState": { "type": "string", "enum": ["idle", "running", "waiting_on_user", "waiting_on_job", "paused_budget", "error"] },
+
+    "SessionCreateParams": {
+      "type": "object",
+      "properties": {
+        "cwd": { "type": "string", "description": "Workspace root." },
+        "title": { "type": "string" },
+        "permissionMode": { "$ref": "#/$defs/PermissionMode" },
+        "model": { "type": "string", "description": "Model id; defaults to the `coder` role." }
+      },
+      "required": ["cwd"]
+    },
+    "SessionInfo": {
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string" },
+        "title": { "type": "string" },
+        "cwd": { "type": "string" },
+        "state": { "$ref": "#/$defs/SessionState" },
+        "permissionMode": { "$ref": "#/$defs/PermissionMode" },
+        "model": { "type": "string" },
+        "sessionFile": { "type": "string", "description": "Path of the Pi-compatible JSONL session file (AGT-003)." },
+        "contextFiles": { "type": "array", "items": { "type": "string" }, "description": "AGENTS.md / CLAUDE.md files loaded at start (AGT-005)." },
+        "usage": { "$ref": "#/$defs/UsageInfo" }
+      },
+      "required": ["sessionId", "title", "cwd", "state", "permissionMode", "model", "sessionFile", "contextFiles", "usage"]
+    },
+    "UsageInfo": {
+      "type": "object",
+      "properties": {
+        "inputTokens": { "type": "integer", "format": "uint64" },
+        "outputTokens": { "type": "integer", "format": "uint64" },
+        "costUsd": { "type": "number" },
+        "tokenBudget": { "type": "integer", "format": "uint64", "description": "AGT-009; absent means unlimited." }
+      },
+      "required": ["inputTokens", "outputTokens", "costUsd"]
+    },
+    "SessionListResult": {
+      "type": "object",
+      "properties": { "sessions": { "type": "array", "items": { "$ref": "#/$defs/SessionInfo" } } },
+      "required": ["sessions"]
+    },
+    "SessionRef": { "type": "object", "properties": { "sessionId": { "type": "string" } }, "required": ["sessionId"] },
+    "SessionTextParams": {
+      "type": "object",
+      "properties": { "sessionId": { "type": "string" }, "text": { "type": "string" } },
+      "required": ["sessionId", "text"]
+    },
+    "PromptDisposition": { "type": "string", "enum": ["started", "queued"] },
+    "PromptResult": { "type": "object", "properties": { "disposition": { "$ref": "#/$defs/PromptDisposition" } }, "required": ["disposition"] },
+    "SetPermissionModeParams": {
+      "type": "object",
+      "properties": { "sessionId": { "type": "string" }, "mode": { "$ref": "#/$defs/PermissionMode" } },
+      "required": ["sessionId", "mode"]
+    },
+    "SessionSnapshot": {
+      "type": "object",
+      "properties": {
+        "info": { "$ref": "#/$defs/SessionInfo" },
+        "items": { "type": "array", "items": { "$ref": "#/$defs/TranscriptItem" } },
+        "openSurfaces": { "type": "array", "items": { "x-any": true }, "description": "A2UI messages that recreate every unanswered surface, in order." }
+      },
+      "required": ["info", "items", "openSurfaces"]
+    },
+
+    "TranscriptItem": {
+      "description": "One entry of the rendered transcript.",
+      "oneOf": [
+        { "$ref": "#/$defs/UserMessageItem" },
+        { "$ref": "#/$defs/AssistantMessageItem" },
+        { "$ref": "#/$defs/ToolCallItem" },
+        { "$ref": "#/$defs/SurfaceItem" },
+        { "$ref": "#/$defs/NoticeItem" }
+      ],
+      "x-discriminator": "kind"
+    },
+    "UserMessageItem": {
+      "type": "object",
+      "properties": { "kind": { "const": "user_message" }, "id": { "type": "string" }, "text": { "type": "string" } },
+      "required": ["kind", "id", "text"]
+    },
+    "AssistantMessageItem": {
+      "type": "object",
+      "properties": {
+        "kind": { "const": "assistant_message" },
+        "id": { "type": "string" },
+        "text": { "type": "string" },
+        "thinking": { "type": "string" },
+        "model": { "type": "string" }
+      },
+      "required": ["kind", "id", "text"]
+    },
+    "ToolStatus": { "type": "string", "enum": ["pending_approval", "running", "succeeded", "failed", "denied"] },
+    "ToolCallItem": {
+      "type": "object",
+      "properties": {
+        "kind": { "const": "tool_call" },
+        "id": { "type": "string" },
+        "toolName": { "type": "string" },
+        "arguments": { "x-any": true },
+        "status": { "$ref": "#/$defs/ToolStatus" },
+        "output": { "type": "string" },
+        "riskClass": { "type": "string", "description": "read_only, mutating, network or destructive (AGT-021)." }
+      },
+      "required": ["kind", "id", "toolName", "arguments", "status"]
+    },
+    "SurfaceItem": {
+      "type": "object",
+      "properties": { "kind": { "const": "surface" }, "id": { "type": "string" }, "surfaceId": { "type": "string" }, "answered": { "type": "boolean" } },
+      "required": ["kind", "id", "surfaceId", "answered"]
+    },
+    "NoticeLevel": { "type": "string", "enum": ["info", "warning", "error"] },
+    "NoticeItem": {
+      "type": "object",
+      "properties": { "kind": { "const": "notice" }, "id": { "type": "string" }, "level": { "$ref": "#/$defs/NoticeLevel" }, "text": { "type": "string" } },
+      "required": ["kind", "id", "level", "text"]
+    },
+
+    "SessionEventParams": {
+      "type": "object",
+      "properties": { "sessionId": { "type": "string" }, "event": { "$ref": "#/$defs/SessionEvent" } },
+      "required": ["sessionId", "event"]
+    },
+    "SessionEvent": {
+      "oneOf": [
+        { "$ref": "#/$defs/StateChangedEvent" },
+        { "$ref": "#/$defs/ItemAddedEvent" },
+        { "$ref": "#/$defs/TextDeltaEvent" },
+        { "$ref": "#/$defs/ThinkingDeltaEvent" },
+        { "$ref": "#/$defs/ToolUpdatedEvent" },
+        { "$ref": "#/$defs/UsageEvent" }
+      ],
+      "x-discriminator": "type"
+    },
+    "StateChangedEvent": {
+      "type": "object",
+      "properties": { "type": { "const": "state_changed" }, "state": { "$ref": "#/$defs/SessionState" }, "reason": { "type": "string" } },
+      "required": ["type", "state"]
+    },
+    "ItemAddedEvent": {
+      "type": "object",
+      "properties": { "type": { "const": "item_added" }, "item": { "$ref": "#/$defs/TranscriptItem" } },
+      "required": ["type", "item"]
+    },
+    "TextDeltaEvent": {
+      "type": "object",
+      "properties": { "type": { "const": "text_delta" }, "itemId": { "type": "string" }, "delta": { "type": "string" } },
+      "required": ["type", "itemId", "delta"]
+    },
+    "ThinkingDeltaEvent": {
+      "type": "object",
+      "properties": { "type": { "const": "thinking_delta" }, "itemId": { "type": "string" }, "delta": { "type": "string" } },
+      "required": ["type", "itemId", "delta"]
+    },
+    "ToolUpdatedEvent": {
+      "type": "object",
+      "properties": {
+        "type": { "const": "tool_updated" },
+        "itemId": { "type": "string" },
+        "status": { "$ref": "#/$defs/ToolStatus" },
+        "output": { "type": "string" }
+      },
+      "required": ["type", "itemId", "status"]
+    },
+    "UsageEvent": {
+      "type": "object",
+      "properties": { "type": { "const": "usage" }, "usage": { "$ref": "#/$defs/UsageInfo" } },
+      "required": ["type", "usage"]
+    },
+
+    "A2uiMessageParams": {
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string" },
+        "inbox": { "type": "boolean", "description": "Raised by a background lane: show in the Inbox (A2U-020)." },
+        "message": { "x-any": true, "description": "An A2UI v1.0 agent-to-renderer message, already validated by the Core." }
+      },
+      "required": ["sessionId", "message"]
+    },
+    "A2uiActionParams": {
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string" },
+        "surfaceId": { "type": "string" },
+        "name": { "type": "string" },
+        "sourceComponentId": { "type": "string" },
+        "context": { "x-any": true, "description": "Resolved action context, built from the surface's data model." }
+      },
+      "required": ["sessionId", "surfaceId", "name", "context"]
+    },
+
+    "PathParams": { "type": "object", "properties": { "path": { "type": "string" } }, "required": ["path"] },
+    "FsEntry": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "path": { "type": "string" },
+        "isDir": { "type": "boolean" },
+        "size": { "type": "integer", "format": "uint64" }
+      },
+      "required": ["name", "path", "isDir"]
+    },
+    "FsListResult": { "type": "object", "properties": { "entries": { "type": "array", "items": { "$ref": "#/$defs/FsEntry" } } }, "required": ["entries"] },
+    "FsReadResult": {
+      "type": "object",
+      "properties": {
+        "path": { "type": "string" },
+        "text": { "type": "string" },
+        "version": { "type": "integer", "format": "uint64", "description": "Buffer version when the file is open (EDT-001)." },
+        "readOnly": { "type": "boolean", "description": "Degraded mode for files above 20 MB (EDT-006)." }
+      },
+      "required": ["path", "text", "readOnly"]
+    },
+    "ModelInfo": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "provider": { "type": "string" },
+        "roles": { "type": "array", "items": { "type": "string" } },
+        "local": { "type": "boolean" },
+        "contextLength": { "type": "integer", "format": "uint64" }
+      },
+      "required": ["id", "provider", "roles", "local"]
+    },
+    "ModelListResult": { "type": "object", "properties": { "models": { "type": "array", "items": { "$ref": "#/$defs/ModelInfo" } } }, "required": ["models"] }
+  }
+}
