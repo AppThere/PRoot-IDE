@@ -23,7 +23,11 @@ impl ShellKind {
         if cfg!(target_os = "android") {
             ShellKind::Posix
         } else if cfg!(windows) {
-            if which("pwsh") { ShellKind::PowerShell } else { ShellKind::GitBash }
+            if which("pwsh") {
+                ShellKind::PowerShell
+            } else {
+                ShellKind::GitBash
+            }
         } else if which("bash") {
             ShellKind::Bash
         } else {
@@ -35,7 +39,11 @@ impl ShellKind {
         match self {
             ShellKind::Bash => "bash",
             ShellKind::Posix => {
-                if cfg!(target_os = "android") { "/system/bin/sh" } else { "sh" }
+                if cfg!(target_os = "android") {
+                    "/system/bin/sh"
+                } else {
+                    "sh"
+                }
             }
             ShellKind::PowerShell => "pwsh",
             ShellKind::GitBash => "bash.exe",
@@ -44,7 +52,12 @@ impl ShellKind {
 
     pub fn args(self, command: &str) -> Vec<String> {
         match self {
-            ShellKind::PowerShell => vec!["-NoProfile".into(), "-NonInteractive".into(), "-Command".into(), command.into()],
+            ShellKind::PowerShell => vec![
+                "-NoProfile".into(),
+                "-NonInteractive".into(),
+                "-Command".into(),
+                command.into(),
+            ],
             _ => vec!["-c".into(), command.into()],
         }
     }
@@ -54,7 +67,11 @@ impl ShellKind {
         match self {
             ShellKind::Bash => "bash",
             ShellKind::Posix => {
-                if cfg!(target_os = "android") { "Android /system/bin/sh with toybox (no bash; GNU tools may be missing)" } else { "POSIX sh" }
+                if cfg!(target_os = "android") {
+                    "Android /system/bin/sh with toybox (no bash; GNU tools may be missing)"
+                } else {
+                    "POSIX sh"
+                }
             }
             ShellKind::PowerShell => "PowerShell 7 on Windows (use PowerShell syntax)",
             ShellKind::GitBash => "Git Bash on Windows (POSIX syntax; Windows paths also work)",
@@ -63,7 +80,9 @@ impl ShellKind {
 }
 
 fn which(program: &str) -> bool {
-    let Some(path) = std::env::var_os("PATH") else { return false };
+    let Some(path) = std::env::var_os("PATH") else {
+        return false;
+    };
     std::env::split_paths(&path).any(|dir| {
         let p = dir.join(program);
         p.is_file() || (cfg!(windows) && Path::new(&format!("{}.exe", p.display())).is_file())

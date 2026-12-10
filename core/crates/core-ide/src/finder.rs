@@ -24,7 +24,12 @@ pub struct Match {
 impl FileIndex {
     pub fn build(root: &Path) -> Self {
         let mut files = Vec::new();
-        for entry in WalkBuilder::new(root).hidden(false).filter_entry(|e| e.file_name() != ".git").build().flatten() {
+        for entry in WalkBuilder::new(root)
+            .hidden(false)
+            .filter_entry(|e| e.file_name() != ".git")
+            .build()
+            .flatten()
+        {
             if entry.file_type().is_some_and(|t| t.is_file()) {
                 if let Ok(rel) = entry.path().strip_prefix(root) {
                     let s = rel.to_string_lossy().replace('\\', "/");
@@ -34,12 +39,24 @@ impl FileIndex {
             }
         }
         files.sort();
-        Self { root: root.to_path_buf(), files }
+        Self {
+            root: root.to_path_buf(),
+            files,
+        }
     }
 
     pub fn from_paths(root: &Path, paths: impl IntoIterator<Item = String>) -> Self {
-        let files = paths.into_iter().map(|p| { let l = p.to_lowercase(); (p, l) }).collect();
-        Self { root: root.to_path_buf(), files }
+        let files = paths
+            .into_iter()
+            .map(|p| {
+                let l = p.to_lowercase();
+                (p, l)
+            })
+            .collect();
+        Self {
+            root: root.to_path_buf(),
+            files,
+        }
     }
 
     pub fn root(&self) -> &Path {
@@ -55,9 +72,27 @@ impl FileIndex {
     }
 
     pub fn query(&self, query: &str, limit: usize) -> Vec<Match> {
-        let q: Vec<char> = query.to_lowercase().chars().filter(|c| !c.is_whitespace()).collect();
-        let mut out: Vec<Match> = self.files.iter().filter_map(|(path, lower)| score(lower, &q).map(|s| Match { path: path.clone(), score: s })).collect();
-        out.sort_by(|a, b| b.score.cmp(&a.score).then_with(|| a.path.len().cmp(&b.path.len())).then_with(|| a.path.cmp(&b.path)));
+        let q: Vec<char> = query
+            .to_lowercase()
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect();
+        let mut out: Vec<Match> = self
+            .files
+            .iter()
+            .filter_map(|(path, lower)| {
+                score(lower, &q).map(|s| Match {
+                    path: path.clone(),
+                    score: s,
+                })
+            })
+            .collect();
+        out.sort_by(|a, b| {
+            b.score
+                .cmp(&a.score)
+                .then_with(|| a.path.len().cmp(&b.path.len()))
+                .then_with(|| a.path.cmp(&b.path))
+        });
         out.truncate(limit);
         out
     }
@@ -90,7 +125,11 @@ fn score(candidate: &str, q: &[char]) -> Option<i64> {
         }
         prev_char = c;
     }
-    if qi == q.len() { Some(s * 100 - candidate.len() as i64) } else { None }
+    if qi == q.len() {
+        Some(s * 100 - candidate.len() as i64)
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]
@@ -100,7 +139,15 @@ mod tests {
 
     #[test]
     fn edt_031_ranks_file_name_matches_first() {
-        let idx = FileIndex::from_paths(Path::new("/"), ["src/main.rs".into(), "docs/maintenance.md".into(), "crates/core-agent/src/agent.rs".into(), "README.md".into()]);
+        let idx = FileIndex::from_paths(
+            Path::new("/"),
+            [
+                "src/main.rs".into(),
+                "docs/maintenance.md".into(),
+                "crates/core-agent/src/agent.rs".into(),
+                "README.md".into(),
+            ],
+        );
         let r = idx.query("main", 10);
         assert_eq!(r[0].path, "src/main.rs");
         let r = idx.query("agent", 10);
@@ -110,7 +157,9 @@ mod tests {
 
     #[test]
     fn edt_031_query_100k_files_under_50ms() {
-        let paths: Vec<String> = (0..100_000).map(|i| format!("module{}/sub{}/component_{}_file.rs", i % 97, i % 13, i)).collect();
+        let paths: Vec<String> = (0..100_000)
+            .map(|i| format!("module{}/sub{}/component_{}_file.rs", i % 97, i % 13, i))
+            .collect();
         let idx = FileIndex::from_paths(Path::new("/"), paths);
         // Warm up, then time the worst of several queries.
         idx.query("cmp", 20);

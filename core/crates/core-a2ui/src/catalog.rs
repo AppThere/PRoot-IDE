@@ -19,8 +19,16 @@ pub struct ComponentSpec {
     pub refs: &'static [(&'static str, RefKind)],
 }
 
-const fn c(name: &'static str, required: &'static [&'static str], refs: &'static [(&'static str, RefKind)]) -> ComponentSpec {
-    ComponentSpec { name, required, refs }
+const fn c(
+    name: &'static str,
+    required: &'static [&'static str],
+    refs: &'static [(&'static str, RefKind)],
+) -> ComponentSpec {
+    ComponentSpec {
+        name,
+        required,
+        refs,
+    }
 }
 
 use RefKind::{Many, One};
@@ -37,7 +45,11 @@ pub const BASIC: &[ComponentSpec] = &[
     c("Card", &["child"], &[("child", One)]),
     c("Tabs", &["tabs"], &[]),
     c("Divider", &[], &[]),
-    c("Modal", &["trigger", "content"], &[("trigger", One), ("content", One)]),
+    c(
+        "Modal",
+        &["trigger", "content"],
+        &[("trigger", One), ("content", One)],
+    ),
     c("Button", &["child", "action"], &[("child", One)]),
     c("CheckBox", &["label", "value"], &[]),
     c("TextField", &["label"], &[]),
@@ -57,7 +69,20 @@ pub const IDE: &[ComponentSpec] = &[
 ];
 
 /// Functions callable from actions and bound values.
-pub const FUNCTIONS: &[&str] = &["openUrl", "required", "regex", "length", "numeric", "email", "formatString", "formatNumber", "formatDate", "and", "or", "not"];
+pub const FUNCTIONS: &[&str] = &[
+    "openUrl",
+    "required",
+    "regex",
+    "length",
+    "numeric",
+    "email",
+    "formatString",
+    "formatNumber",
+    "formatDate",
+    "and",
+    "or",
+    "not",
+];
 
 /// Catalogs this Core can emit and the Shell renderers implement.
 pub fn supported_catalogs() -> Vec<String> {

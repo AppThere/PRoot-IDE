@@ -17,12 +17,18 @@ pub fn estimate_tokens(text: &str) -> usize {
 /// punctuation mark, whichever is larger.
 pub fn estimate_tokens_upper(text: &str) -> usize {
     let by_bytes = text.len().div_ceil(3);
-    let by_pieces = text.split_whitespace().map(|w| 1 + w.chars().filter(|c| c.is_ascii_punctuation()).count()).sum::<usize>();
+    let by_pieces = text
+        .split_whitespace()
+        .map(|w| 1 + w.chars().filter(|c| c.is_ascii_punctuation()).count())
+        .sum::<usize>();
     by_bytes.max(by_pieces)
 }
 
 pub fn estimate_messages(messages: &[Message]) -> usize {
-    messages.iter().map(|m| estimate_tokens(&m.text()) + 4).sum()
+    messages
+        .iter()
+        .map(|m| estimate_tokens(&m.text()) + 4)
+        .sum()
 }
 
 #[cfg(test)]
@@ -31,7 +37,12 @@ mod tests {
 
     #[test]
     fn upper_bound_dominates_estimate() {
-        for s in ["", "hello world", "fn main() { println!(\"{}\", x); }", "a b c d e f g"] {
+        for s in [
+            "",
+            "hello world",
+            "fn main() { println!(\"{}\", x); }",
+            "a b c d e f g",
+        ] {
             assert!(estimate_tokens_upper(s) >= estimate_tokens(s));
         }
     }

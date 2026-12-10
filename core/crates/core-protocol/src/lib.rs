@@ -53,8 +53,16 @@ mod tests {
             }
             let text = std::fs::read_to_string(&path).unwrap();
             let original: serde_json::Value = serde_json::from_str(&text).unwrap();
-            let ty = path.file_stem().unwrap().to_str().unwrap().split('.').next().unwrap();
-            let reencoded = golden::round_trip(ty, &original).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            let ty = path
+                .file_stem()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .split('.')
+                .next()
+                .unwrap();
+            let reencoded = golden::round_trip(ty, &original)
+                .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
             assert_eq!(original, reencoded, "{} did not round-trip", path.display());
             count += 1;
         }
@@ -65,7 +73,9 @@ mod tests {
         use super::super::*;
         use serde_json::Value;
 
-        fn rt<T: serde::Serialize + serde::de::DeserializeOwned>(v: &Value) -> Result<Value, String> {
+        fn rt<T: serde::Serialize + serde::de::DeserializeOwned>(
+            v: &Value,
+        ) -> Result<Value, String> {
             let t: T = serde_json::from_value(v.clone()).map_err(|e| e.to_string())?;
             serde_json::to_value(t).map_err(|e| e.to_string())
         }

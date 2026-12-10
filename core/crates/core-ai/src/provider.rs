@@ -9,7 +9,9 @@ use serde_json::Value;
 use thiserror::Error;
 use tokio_util::sync::CancellationToken;
 
-use crate::message::{AssistantMessage, ContentBlock, Message, StopReason, ToolSpec, Usage, now_ms};
+use crate::message::{
+    AssistantMessage, ContentBlock, Message, StopReason, ToolSpec, Usage, now_ms,
+};
 
 /// Where a provider runs. Cloud providers are refused for local-only projects
 /// (`PRV-005`) and get secret redaction (`SEC-021`).
@@ -59,8 +61,15 @@ pub struct ChatRequest {
 pub enum StreamEvent {
     TextDelta(String),
     ThinkingDelta(String),
-    ToolCall { id: String, name: String, arguments: Value },
-    Done { stop_reason: StopReason, usage: Usage },
+    ToolCall {
+        id: String,
+        name: String,
+        arguments: Value,
+    },
+    Done {
+        stop_reason: StopReason,
+        usage: Usage,
+    },
 }
 
 #[derive(Debug, Error, Clone, PartialEq)]
@@ -114,7 +123,11 @@ pub trait Provider: Send + Sync {
     /// Name of the wire API, recorded in assistant messages (`api` field).
     fn api(&self) -> &str;
 
-    async fn stream(&self, request: ChatRequest, cancel: CancellationToken) -> Result<EventStream, ProviderError>;
+    async fn stream(
+        &self,
+        request: ChatRequest,
+        cancel: CancellationToken,
+    ) -> Result<EventStream, ProviderError>;
 
     async fn list_models(&self) -> Result<Vec<ModelCapabilities>, ProviderError> {
         Ok(Vec::new())
@@ -157,8 +170,19 @@ pub async fn collect(
                 sink.thinking(&d);
                 thinking.push_str(&d);
             }
-            StreamEvent::ToolCall { id, name, arguments } => calls.push(ContentBlock::ToolCall { id, name, arguments }),
-            StreamEvent::Done { stop_reason, usage: u } => {
+            StreamEvent::ToolCall {
+                id,
+                name,
+                arguments,
+            } => calls.push(ContentBlock::ToolCall {
+                id,
+                name,
+                arguments,
+            }),
+            StreamEvent::Done {
+                stop_reason,
+                usage: u,
+            } => {
                 stop = stop_reason;
                 usage = u;
             }
@@ -166,7 +190,10 @@ pub async fn collect(
     }
     let mut content = Vec::new();
     if !thinking.is_empty() {
-        content.push(ContentBlock::Thinking { thinking, thinking_signature: None });
+        content.push(ContentBlock::Thinking {
+            thinking,
+            thinking_signature: None,
+        });
     }
     if !text.is_empty() {
         content.push(ContentBlock::text(text));

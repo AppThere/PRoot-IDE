@@ -60,8 +60,19 @@ mod tests {
 
     #[test]
     fn sec_021_tool_output_redacted() {
-        let call = ToolCall { id: "1".into(), name: "read".into(), arguments: serde_json::json!({"path": ".env"}) };
-        let req = ChatRequest { messages: vec![Message::tool_result(&call, "API_TOKEN=abcdef123456\nDEBUG=1", false)], ..Default::default() };
+        let call = ToolCall {
+            id: "1".into(),
+            name: "read".into(),
+            arguments: serde_json::json!({"path": ".env"}),
+        };
+        let req = ChatRequest {
+            messages: vec![Message::tool_result(
+                &call,
+                "API_TOKEN=abcdef123456\nDEBUG=1",
+                false,
+            )],
+            ..Default::default()
+        };
         let (r, f) = redact_request(req);
         assert!(!r.messages[0].text().contains("abcdef123456"));
         assert!(r.messages[0].text().contains("DEBUG=1"));

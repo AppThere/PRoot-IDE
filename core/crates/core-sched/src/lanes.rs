@@ -20,9 +20,15 @@ impl LaneState {
     pub fn label(&self) -> &'static str {
         match self {
             LaneState::Running => "Running",
-            LaneState::Waiting { reason: WaitReason::User { .. } } => "Waiting on you",
-            LaneState::Waiting { reason: WaitReason::Job { .. } } => "Waiting on job",
-            LaneState::Waiting { reason: WaitReason::Ci { .. } } => "Waiting on CI",
+            LaneState::Waiting {
+                reason: WaitReason::User { .. },
+            } => "Waiting on you",
+            LaneState::Waiting {
+                reason: WaitReason::Job { .. },
+            } => "Waiting on job",
+            LaneState::Waiting {
+                reason: WaitReason::Ci { .. },
+            } => "Waiting on CI",
             LaneState::Queued => "Queued",
             LaneState::Done { .. } => "Done",
         }
@@ -34,10 +40,21 @@ impl LaneState {
 #[serde(tag = "source", rename_all = "snake_case")]
 pub enum WorkItem {
     /// Read-only look-ahead for a waiting lane, in a side context.
-    LookAhead { lane: String },
-    Backlog { task: String },
-    ForgeIssue { project: String, iid: u64, title: String },
-    Chore { kind: ChoreKind, detail: String },
+    LookAhead {
+        lane: String,
+    },
+    Backlog {
+        task: String,
+    },
+    ForgeIssue {
+        project: String,
+        iid: u64,
+        title: String,
+    },
+    Chore {
+        kind: ChoreKind,
+        detail: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -66,7 +83,16 @@ pub struct TokenMaxxingSettings {
 impl TokenMaxxingSettings {
     /// On by default for local models, off for paid cloud providers (`TOK-030`).
     pub fn default_for(cloud: bool) -> Self {
-        Self { enabled: !cloud, max_lanes: 3, tokens_per_hour: None, look_ahead: true, backlog: true, forge_issues: true, chores: true, issue_label: "agent-ok".into() }
+        Self {
+            enabled: !cloud,
+            max_lanes: 3,
+            tokens_per_hour: None,
+            look_ahead: true,
+            backlog: true,
+            forge_issues: true,
+            chores: true,
+            issue_label: "agent-ok".into(),
+        }
     }
 
     /// Laptops on battery default to one lane (`NFR-031`).
@@ -98,11 +124,16 @@ pub struct LaneBoard {
 
 impl LaneBoard {
     pub fn active(&self) -> usize {
-        self.lanes.values().filter(|l| !matches!(l.state, LaneState::Done { .. })).count()
+        self.lanes
+            .values()
+            .filter(|l| !matches!(l.state, LaneState::Done { .. }))
+            .count()
     }
 
     pub fn waiting(&self) -> impl Iterator<Item = &Lane> {
-        self.lanes.values().filter(|l| matches!(l.state, LaneState::Waiting { .. }))
+        self.lanes
+            .values()
+            .filter(|l| matches!(l.state, LaneState::Waiting { .. }))
     }
 
     pub fn set_state(&mut self, lane: &str, state: LaneState) {
@@ -123,15 +154,31 @@ impl LaneBoard {
     }
 
     /// Pick the next piece of background work, if any is allowed now.
-    pub fn next_work(&self, settings: &TokenMaxxingSettings, issues: &[(String, u64, String)], chores: &[(ChoreKind, String)], already_looked_ahead: &[String]) -> Option<WorkItem> {
+    pub fn next_work(
+        &self,
+        settings: &TokenMaxxingSettings,
+        issues: &[(String, u64, String)],
+        chores: &[(ChoreKind, String)],
+        already_looked_ahead: &[String],
+    ) -> Option<WorkItem> {
         if !settings.enabled {
             return None;
         }
-        if settings.tokens_per_hour.is_some_and(|cap| self.tokens_this_hour >= cap) {
+        if settings
+            .tokens_per_hour
+            .is_some_and(|cap| self.tokens_this_hour >= cap)
+        {
             return None;
         }
         if settings.look_ahead {
-            if let Some(l) = self.waiting().find(|l| matches!(l.state, LaneState::Waiting { reason: WaitReason::Job { .. } | WaitReason::Ci { .. } }) && !already_looked_ahead.contains(&l.id)) {
+            if let Some(l) = self.waiting().find(|l| {
+                matches!(
+                    l.state,
+                    LaneState::Waiting {
+                        reason: WaitReason::Job { .. } | WaitReason::Ci { .. }
+                    }
+                ) && !already_looked_ahead.contains(&l.id)
+            }) {
                 return Some(WorkItem::LookAhead { lane: l.id.clone() });
             }
         }
@@ -146,12 +193,19 @@ impl LaneBoard {
         }
         if settings.forge_issues {
             if let Some((p, iid, title)) = issues.first() {
-                return Some(WorkItem::ForgeIssue { project: p.clone(), iid: *iid, title: title.clone() });
+                return Some(WorkItem::ForgeIssue {
+                    project: p.clone(),
+                    iid: *iid,
+                    title: title.clone(),
+                });
             }
         }
         if settings.chores {
             if let Some((k, d)) = chores.first() {
-                return Some(WorkItem::Chore { kind: *k, detail: d.clone() });
+                return Some(WorkItem::Chore {
+                    kind: *k,
+                    detail: d.clone(),
+                });
             }
         }
         None
@@ -163,23 +217,54 @@ mod tests {
     use super::*;
 
     fn lane(id: &str, state: LaneState) -> Lane {
-        Lane { id: id.into(), title: id.into(), branch: format!("app/lane/{id}"), state, background: true }
+        Lane {
+            id: id.into(),
+            title: id.into(),
+            branch: format!("app/lane/{id}"),
+            state,
+            background: true,
+        }
     }
 
     #[test]
     fn tok_work_order_look_ahead_backlog_issues_chores() {
         let s = TokenMaxxingSettings::default_for(false);
         let mut b = LaneBoard::default();
-        b.lanes.insert("a".into(), lane("a", LaneState::Waiting { reason: WaitReason::Job { job_id: "j1".into(), command: "cargo test".into() } }));
+        b.lanes.insert(
+            "a".into(),
+            lane(
+                "a",
+                LaneState::Waiting {
+                    reason: WaitReason::Job {
+                        job_id: "j1".into(),
+                        command: "cargo test".into(),
+                    },
+                },
+            ),
+        );
         b.backlog.push("write docs".into());
         let issues = vec![("grp/proj".to_string(), 7u64, "Fix flaky test".to_string())];
         let chores = vec![(ChoreKind::LintFixes, "clippy".to_string())];
 
-        assert_eq!(b.next_work(&s, &issues, &chores, &[]), Some(WorkItem::LookAhead { lane: "a".into() }));
-        assert_eq!(b.next_work(&s, &issues, &chores, &["a".into()]), Some(WorkItem::Backlog { task: "write docs".into() }));
+        assert_eq!(
+            b.next_work(&s, &issues, &chores, &[]),
+            Some(WorkItem::LookAhead { lane: "a".into() })
+        );
+        assert_eq!(
+            b.next_work(&s, &issues, &chores, &["a".into()]),
+            Some(WorkItem::Backlog {
+                task: "write docs".into()
+            })
+        );
         b.backlog.clear();
-        assert!(matches!(b.next_work(&s, &issues, &chores, &["a".into()]), Some(WorkItem::ForgeIssue { iid: 7, .. })));
-        assert!(matches!(b.next_work(&s, &[], &chores, &["a".into()]), Some(WorkItem::Chore { .. })));
+        assert!(matches!(
+            b.next_work(&s, &issues, &chores, &["a".into()]),
+            Some(WorkItem::ForgeIssue { iid: 7, .. })
+        ));
+        assert!(matches!(
+            b.next_work(&s, &[], &chores, &["a".into()]),
+            Some(WorkItem::Chore { .. })
+        ));
     }
 
     #[test]
@@ -187,7 +272,12 @@ mod tests {
         let mut s = TokenMaxxingSettings::default_for(true);
         assert!(!s.enabled, "off by default for paid cloud providers");
         assert!(TokenMaxxingSettings::default_for(false).enabled);
-        assert_eq!(TokenMaxxingSettings::default_for(false).on_battery().max_lanes, 1);
+        assert_eq!(
+            TokenMaxxingSettings::default_for(false)
+                .on_battery()
+                .max_lanes,
+            1
+        );
         s.enabled = true;
         s.max_lanes = 1;
         let mut b = LaneBoard::default();
@@ -203,7 +293,17 @@ mod tests {
     #[test]
     fn tok_032_tokens_while_waiting() {
         let mut b = LaneBoard::default();
-        b.lanes.insert("a".into(), lane("a", LaneState::Waiting { reason: WaitReason::User { surface_id: "s".into() } }));
+        b.lanes.insert(
+            "a".into(),
+            lane(
+                "a",
+                LaneState::Waiting {
+                    reason: WaitReason::User {
+                        surface_id: "s".into(),
+                    },
+                },
+            ),
+        );
         b.lanes.insert("b".into(), lane("b", LaneState::Running));
         b.record_tokens("b", 40);
         b.record_tokens("a", 5);

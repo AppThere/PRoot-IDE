@@ -55,7 +55,9 @@ struct Frontmatter {
 /// Split `---\nyaml\n---\nbody`.
 pub fn split_frontmatter(text: &str) -> Option<(&str, &str)> {
     let rest = text.strip_prefix("---")?;
-    let rest = rest.strip_prefix('\n').or_else(|| rest.strip_prefix("\r\n"))?;
+    let rest = rest
+        .strip_prefix('\n')
+        .or_else(|| rest.strip_prefix("\r\n"))?;
     let end = rest.find("\n---")?;
     let yaml = &rest[..end];
     let after = &rest[end + 4..];
@@ -64,29 +66,60 @@ pub fn split_frontmatter(text: &str) -> Option<(&str, &str)> {
 }
 
 fn valid_name(name: &str) -> bool {
-    !name.is_empty() && name.len() <= 64 && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') && !name.starts_with('-') && !name.ends_with('-') && !name.contains("--")
+    !name.is_empty()
+        && name.len() <= 64
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && !name.starts_with('-')
+        && !name.ends_with('-')
+        && !name.contains("--")
 }
 
 pub fn parse_skill(dir: &Path, source: SkillSource) -> Result<Skill, SkillError> {
     let file = dir.join("SKILL.md");
     let text = std::fs::read_to_string(&file)?;
-    let invalid = |msg: &str| SkillError::Invalid { path: file.display().to_string(), msg: msg.to_string() };
+    let invalid = |msg: &str| SkillError::Invalid {
+        path: file.display().to_string(),
+        msg: msg.to_string(),
+    };
     let (yaml, _) = split_frontmatter(&text).ok_or_else(|| invalid("missing YAML frontmatter"))?;
     let fm: Frontmatter = serde_yaml::from_str(yaml).map_err(|e| invalid(&e.to_string()))?;
-    let dir_name = dir.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+    let dir_name = dir
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("")
+        .to_string();
     let name = fm.name.unwrap_or(dir_name);
     if !valid_name(&name) {
-        return Err(invalid("name must be lowercase letters, digits and single hyphens, at most 64 characters"));
+        return Err(invalid(
+            "name must be lowercase letters, digits and single hyphens, at most 64 characters",
+        ));
     }
-    let description = fm.description.map(|d| d.trim().to_string()).filter(|d| !d.is_empty()).ok_or_else(|| invalid("description is required"))?;
+    let description = fm
+        .description
+        .map(|d| d.trim().to_string())
+        .filter(|d| !d.is_empty())
+        .ok_or_else(|| invalid("description is required"))?;
     if description.len() > 1024 {
         return Err(invalid("description is longer than 1024 characters"));
     }
-    Ok(Skill { name, description, dir: dir.to_path_buf(), source, user_invocable_only: fm.disable_model_invocation || fm.user_invocable_only, requires: fm.requires })
+    Ok(Skill {
+        name,
+        description,
+        dir: dir.to_path_buf(),
+        source,
+        user_invocable_only: fm.disable_model_invocation || fm.user_invocable_only,
+        requires: fm.requires,
+    })
 }
 
 /// Where skills are discovered, highest precedence first (`SKL-001`).
-pub fn search_dirs(project_root: &Path, user_dir: Option<&Path>, bundled_dir: Option<&Path>) -> Vec<(PathBuf, SkillSource)> {
+pub fn search_dirs(
+    project_root: &Path,
+    user_dir: Option<&Path>,
+    bundled_dir: Option<&Path>,
+) -> Vec<(PathBuf, SkillSource)> {
     let mut v = vec![
         (project_root.join(".agents/skills"), SkillSource::Project),
         (project_root.join(".pi/skills"), SkillSource::Project),
@@ -113,8 +146,14 @@ pub struct Discovery {
 pub fn discover(dirs: &[(PathBuf, SkillSource)]) -> Discovery {
     let mut d = Discovery::default();
     for (dir, source) in dirs {
-        let Ok(entries) = std::fs::read_dir(dir) else { continue };
-        let mut entries: Vec<_> = entries.flatten().map(|e| e.path()).filter(|p| p.join("SKILL.md").is_file()).collect();
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            continue;
+        };
+        let mut entries: Vec<_> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.join("SKILL.md").is_file())
+            .collect();
         entries.sort();
         for p in entries {
             match parse_skill(&p, *source) {
@@ -151,7 +190,12 @@ pub fn catalog_prompt(skills: &BTreeMap<String, Skill>, budget: usize) -> (Strin
     let mut ordered: Vec<&Skill> = skills.values().filter(|s| !s.user_invocable_only).collect();
     ordered.sort_by(|a, b| a.source.cmp(&b.source).then(a.name.cmp(&b.name)));
     for s in ordered {
-        let line = format!("- {}: {} ({})\n", s.name, s.description, s.dir.join("SKILL.md").display());
+        let line = format!(
+            "- {}: {} ({})\n",
+            s.name,
+            s.description,
+            s.dir.join("SKILL.md").display()
+        );
         let cost = estimate_tokens(&line);
         if used + cost > budget {
             omitted.push(s.name.clone());
@@ -181,7 +225,13 @@ pub fn parse_invocation(input: &str) -> Option<(String, String)> {
 pub fn load_body(skill: &Skill, args: &str) -> Result<String, SkillError> {
     let text = std::fs::read_to_string(skill.dir.join("SKILL.md"))?;
     let body = split_frontmatter(&text).map(|(_, b)| b).unwrap_or(&text);
-    let mut msg = format!("<skill name=\"{}\" location=\"{}\">\nReferences are relative to {}.\n\n{}\n</skill>", skill.name, skill.dir.join("SKILL.md").display(), skill.dir.display(), body.trim());
+    let mut msg = format!(
+        "<skill name=\"{}\" location=\"{}\">\nReferences are relative to {}.\n\n{}\n</skill>",
+        skill.name,
+        skill.dir.join("SKILL.md").display(),
+        skill.dir.display(),
+        body.trim()
+    );
     if !args.is_empty() {
         msg.push_str("\n\n");
         msg.push_str(args);
@@ -193,7 +243,10 @@ pub fn load_body(skill: &Skill, args: &str) -> Result<String, SkillError> {
 pub fn customize(skill: &Skill, project_root: &Path) -> Result<PathBuf, SkillError> {
     let dest = project_root.join(".agents/skills").join(&skill.name);
     if dest.exists() {
-        return Err(SkillError::Invalid { path: dest.display().to_string(), msg: "a customized copy already exists".into() });
+        return Err(SkillError::Invalid {
+            path: dest.display().to_string(),
+            msg: "a customized copy already exists".into(),
+        });
     }
     copy_dir(&skill.dir, &dest)?;
     Ok(dest)
@@ -222,7 +275,12 @@ pub fn content_hash(dir: &Path) -> std::io::Result<String> {
             if e.file_type()?.is_dir() {
                 walk(base, &e.path(), files)?;
             } else {
-                files.push(e.path().strip_prefix(base).unwrap_or(&e.path()).to_path_buf());
+                files.push(
+                    e.path()
+                        .strip_prefix(base)
+                        .unwrap_or(&e.path())
+                        .to_path_buf(),
+                );
             }
         }
         Ok(())
@@ -247,7 +305,13 @@ mod tests {
     fn write_skill(root: &Path, name: &str, desc: &str, extra: &str) -> PathBuf {
         let d = root.join(name);
         std::fs::create_dir_all(&d).unwrap();
-        std::fs::write(d.join("SKILL.md"), format!("---\nname: {name}\ndescription: {desc}\n{extra}---\n# {name}\nDo the thing.\n")).unwrap();
+        std::fs::write(
+            d.join("SKILL.md"),
+            format!(
+                "---\nname: {name}\ndescription: {desc}\n{extra}---\n# {name}\nDo the thing.\n"
+            ),
+        )
+        .unwrap();
         d
     }
 
@@ -270,9 +334,19 @@ mod tests {
     fn skl_002_description_budget_is_capped() {
         let tmp = tempfile::tempdir().unwrap();
         for i in 0..50 {
-            write_skill(tmp.path(), &format!("skill-{i:02}"), &"Long description words. ".repeat(10), "");
+            write_skill(
+                tmp.path(),
+                &format!("skill-{i:02}"),
+                &"Long description words. ".repeat(10),
+                "",
+            );
         }
-        write_skill(tmp.path(), "manual-only", "Hidden from the model.", "disable-model-invocation: true\n");
+        write_skill(
+            tmp.path(),
+            "manual-only",
+            "Hidden from the model.",
+            "disable-model-invocation: true\n",
+        );
         let d = discover(&[(tmp.path().to_path_buf(), SkillSource::User)]);
         let (block, omitted) = catalog_prompt(&d.skills, DEFAULT_DESCRIPTION_BUDGET);
         assert!(estimate_tokens(&block) <= DEFAULT_DESCRIPTION_BUDGET);
@@ -282,8 +356,14 @@ mod tests {
 
     #[test]
     fn skl_003_invocation_forms() {
-        assert_eq!(parse_invocation("/tdd add a parser"), Some(("tdd".into(), "add a parser".into())));
-        assert_eq!(parse_invocation("/skill:grill-me"), Some(("grill-me".into(), "".into())));
+        assert_eq!(
+            parse_invocation("/tdd add a parser"),
+            Some(("tdd".into(), "add a parser".into()))
+        );
+        assert_eq!(
+            parse_invocation("/skill:grill-me"),
+            Some(("grill-me".into(), "".into()))
+        );
         assert_eq!(parse_invocation("not a command"), None);
         assert_eq!(parse_invocation("/Bad_Name"), None);
     }
@@ -292,7 +372,12 @@ mod tests {
     fn skl_004_requires_and_skl_005_customize() {
         let tmp = tempfile::tempdir().unwrap();
         let bundled = tmp.path().join("b");
-        write_skill(&bundled, "triage", "Triage issues.", "requires: [forge, ask]\n");
+        write_skill(
+            &bundled,
+            "triage",
+            "Triage issues.",
+            "requires: [forge, ask]\n",
+        );
         let s = parse_skill(&bundled.join("triage"), SkillSource::Bundled).unwrap();
         assert_eq!(s.requires, vec!["forge", "ask"]);
         let proj = tmp.path().join("p");
@@ -300,7 +385,10 @@ mod tests {
         assert!(dest.join("SKILL.md").is_file());
         let d = discover(&search_dirs(&proj, None, Some(&bundled)));
         assert_eq!(d.skills["triage"].source, SkillSource::Project);
-        assert!(customize(&s, &proj).is_err(), "never overwrite a customized copy");
+        assert!(
+            customize(&s, &proj).is_err(),
+            "never overwrite a customized copy"
+        );
     }
 
     #[test]
@@ -320,7 +408,18 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join("SKILL.md"), "---\nname: nodesc\n---\nbody").unwrap();
         assert!(parse_skill(&d, SkillSource::User).is_err());
-        let body = load_body(&Skill { name: "x".into(), description: "d".into(), dir: write_skill(tmp.path(), "x", "d", ""), source: SkillSource::User, user_invocable_only: false, requires: vec![] }, "now").unwrap();
+        let body = load_body(
+            &Skill {
+                name: "x".into(),
+                description: "d".into(),
+                dir: write_skill(tmp.path(), "x", "d", ""),
+                source: SkillSource::User,
+                user_invocable_only: false,
+                requires: vec![],
+            },
+            "now",
+        )
+        .unwrap();
         assert!(body.contains("Do the thing.") && body.ends_with("now"));
     }
 }

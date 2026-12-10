@@ -11,9 +11,39 @@ pub const DEFAULT_WAIT_THRESHOLD: Duration = Duration::from_secs(3);
 pub const LEARN_AFTER: u32 = 3;
 
 pub const DEFAULT_PATTERNS: &[&str] = &[
-    "make", "cmake --build", "ninja", "cargo build", "cargo test", "cargo nextest", "cargo clippy", "cargo check", "gradle", "./gradlew", "gradlew",
-    "mvn", "npm run build", "npm test", "npm ci", "npm install", "pnpm build", "pnpm test", "yarn build", "yarn test", "docker build", "podman build",
-    "pytest", "python -m pytest", "tox", "tsc -b", "go build", "go test", "dotnet build", "dotnet test", "swift build", "bazel", "meson compile",
+    "make",
+    "cmake --build",
+    "ninja",
+    "cargo build",
+    "cargo test",
+    "cargo nextest",
+    "cargo clippy",
+    "cargo check",
+    "gradle",
+    "./gradlew",
+    "gradlew",
+    "mvn",
+    "npm run build",
+    "npm test",
+    "npm ci",
+    "npm install",
+    "pnpm build",
+    "pnpm test",
+    "yarn build",
+    "yarn test",
+    "docker build",
+    "podman build",
+    "pytest",
+    "python -m pytest",
+    "tox",
+    "tsc -b",
+    "go build",
+    "go test",
+    "dotnet build",
+    "dotnet test",
+    "swift build",
+    "bazel",
+    "meson compile",
 ];
 
 /// Why a lane is waiting.
@@ -36,7 +66,10 @@ pub struct LongRunningCatalog {
 
 impl Default for LongRunningCatalog {
     fn default() -> Self {
-        Self { patterns: DEFAULT_PATTERNS.iter().map(|s| s.to_string()).collect(), slow_runs: BTreeMap::new() }
+        Self {
+            patterns: DEFAULT_PATTERNS.iter().map(|s| s.to_string()).collect(),
+            slow_runs: BTreeMap::new(),
+        }
     }
 }
 
@@ -44,10 +77,22 @@ impl Default for LongRunningCatalog {
 /// leading env assignments dropped, the program, and its subcommand when the
 /// second word looks like one (`cargo test`, `npm run`), never flags or paths.
 pub fn command_key(command: &str) -> String {
-    let mut words = command.split_whitespace().skip_while(|w| w.contains('=') && !w.starts_with('-'));
-    let Some(program) = words.next() else { return String::new() };
+    let mut words = command
+        .split_whitespace()
+        .skip_while(|w| w.contains('=') && !w.starts_with('-'));
+    let Some(program) = words.next() else {
+        return String::new();
+    };
     match words.next() {
-        Some(sub) if !sub.starts_with('-') && !sub.contains(['/', '.', '\\']) && sub.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == ':') => format!("{program} {sub}"),
+        Some(sub)
+            if !sub.starts_with('-')
+                && !sub.contains(['/', '.', '\\'])
+                && sub
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == ':') =>
+        {
+            format!("{program} {sub}")
+        }
         _ => program.to_string(),
     }
 }
@@ -56,8 +101,14 @@ impl LongRunningCatalog {
     /// Does any segment of the command match the catalog?
     pub fn matches(&self, command: &str) -> bool {
         command.split(['&', ';', '|']).map(str::trim).any(|seg| {
-            let seg = seg.split_whitespace().skip_while(|w| w.contains('=') && !w.starts_with('-')).collect::<Vec<_>>().join(" ");
-            self.patterns.iter().any(|p| seg == *p || seg.starts_with(&format!("{p} ")))
+            let seg = seg
+                .split_whitespace()
+                .skip_while(|w| w.contains('=') && !w.starts_with('-'))
+                .collect::<Vec<_>>()
+                .join(" ");
+            self.patterns
+                .iter()
+                .any(|p| seg == *p || seg.starts_with(&format!("{p} ")))
         })
     }
 
@@ -108,11 +159,18 @@ mod tests {
         let mut c = LongRunningCatalog::default();
         let slow = Duration::from_secs(10);
         assert!(!c.record("./scripts/e2e.sh --all", slow, DEFAULT_WAIT_THRESHOLD));
-        assert!(!c.record("./scripts/e2e.sh --all", Duration::from_secs(1), DEFAULT_WAIT_THRESHOLD));
+        assert!(!c.record(
+            "./scripts/e2e.sh --all",
+            Duration::from_secs(1),
+            DEFAULT_WAIT_THRESHOLD
+        ));
         assert!(!c.record("./scripts/e2e.sh --all", slow, DEFAULT_WAIT_THRESHOLD));
         assert!(c.record("./scripts/e2e.sh --smoke", slow, DEFAULT_WAIT_THRESHOLD));
         assert!(c.matches("./scripts/e2e.sh --quick"));
         let json = serde_json::to_string(&c).unwrap();
-        assert_eq!(serde_json::from_str::<LongRunningCatalog>(&json).unwrap(), c);
+        assert_eq!(
+            serde_json::from_str::<LongRunningCatalog>(&json).unwrap(),
+            c
+        );
     }
 }

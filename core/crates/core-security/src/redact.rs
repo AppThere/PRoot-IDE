@@ -75,7 +75,9 @@ pub fn redact_secrets(input: &str) -> Redaction {
         let mut out = String::with_capacity(text.len());
         let mut last = 0;
         for caps in rule.re.captures_iter(&text) {
-            let Some(m) = caps.get(rule.group) else { continue };
+            let Some(m) = caps.get(rule.group) else {
+                continue;
+            };
             if &text[m.start()..m.end()] == PLACEHOLDER {
                 continue;
             }
@@ -87,7 +89,10 @@ pub fn redact_secrets(input: &str) -> Redaction {
         if count > 0 {
             out.push_str(&text[last..]);
             text = out;
-            findings.push(Finding { kind: rule.kind, count });
+            findings.push(Finding {
+                kind: rule.kind,
+                count,
+            });
         }
     }
     Redaction { text, findings }
@@ -111,7 +116,15 @@ b3BlbnNzaC1rZXktdjEAAAAA
 DATABASE_PASSWORD: \"correct-horse\"
 ";
         let r = redact_secrets(input);
-        for secret in ["sk-abcdefghijkl", "AKIAABCDEFGHIJKLMNOP", "glpat-abc", "abcdef0123456789abcdef", "hunter22", "b3BlbnNzaC1", "correct-horse"] {
+        for secret in [
+            "sk-abcdefghijkl",
+            "AKIAABCDEFGHIJKLMNOP",
+            "glpat-abc",
+            "abcdef0123456789abcdef",
+            "hunter22",
+            "b3BlbnNzaC1",
+            "correct-horse",
+        ] {
             assert!(!r.text.contains(secret), "{secret} leaked:\n{}", r.text);
         }
         assert!(r.changed());

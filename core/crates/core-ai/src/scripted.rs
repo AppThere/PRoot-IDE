@@ -10,7 +10,9 @@ use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use crate::message::{StopReason, Usage};
-use crate::provider::{ChatRequest, EventStream, Provider, ProviderError, ProviderKind, StreamEvent};
+use crate::provider::{
+    ChatRequest, EventStream, Provider, ProviderError, ProviderKind, StreamEvent,
+};
 
 /// One recorded model turn.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -35,11 +37,26 @@ pub struct ScriptedCall {
 
 impl ScriptedTurn {
     pub fn text(t: impl Into<String>) -> Self {
-        Self { thinking: String::new(), text: t.into(), tool_calls: vec![], input_tokens: 0, output_tokens: 0 }
+        Self {
+            thinking: String::new(),
+            text: t.into(),
+            tool_calls: vec![],
+            input_tokens: 0,
+            output_tokens: 0,
+        }
     }
 
     pub fn call(name: &str, arguments: Value) -> Self {
-        Self { thinking: String::new(), text: String::new(), tool_calls: vec![ScriptedCall { name: name.into(), arguments }], input_tokens: 0, output_tokens: 0 }
+        Self {
+            thinking: String::new(),
+            text: String::new(),
+            tool_calls: vec![ScriptedCall {
+                name: name.into(),
+                arguments,
+            }],
+            input_tokens: 0,
+            output_tokens: 0,
+        }
     }
 }
 
@@ -54,18 +71,30 @@ pub struct ScriptedProvider {
 
 impl ScriptedProvider {
     pub fn new(id: &str, kind: ProviderKind, turns: Vec<ScriptedTurn>) -> Self {
-        Self { id: id.into(), kind, turns: Mutex::new(turns.into_iter().map(Ok).collect()), requests: Mutex::new(vec![]), repeat_last: None }
+        Self {
+            id: id.into(),
+            kind,
+            turns: Mutex::new(turns.into_iter().map(Ok).collect()),
+            requests: Mutex::new(vec![]),
+            repeat_last: None,
+        }
     }
 
     /// Always answers with the same text.
     pub fn text(id: &str, kind: ProviderKind, text: &str) -> Self {
-        Self { repeat_last: Some(ScriptedTurn::text(text)), ..Self::new(id, kind, vec![]) }
+        Self {
+            repeat_last: Some(ScriptedTurn::text(text)),
+            ..Self::new(id, kind, vec![])
+        }
     }
 
     /// Fails every request with `err`.
     pub fn failing(id: &str, kind: ProviderKind, err: ProviderError) -> Self {
         let p = Self::new(id, kind, vec![]);
-        p.turns.lock().unwrap().extend(std::iter::repeat_n(Err(err), 64));
+        p.turns
+            .lock()
+            .unwrap()
+            .extend(std::iter::repeat_n(Err(err), 64));
         p
     }
 
@@ -88,12 +117,22 @@ impl Provider for ScriptedProvider {
         "scripted"
     }
 
-    async fn stream(&self, request: ChatRequest, _cancel: CancellationToken) -> Result<EventStream, ProviderError> {
+    async fn stream(
+        &self,
+        request: ChatRequest,
+        _cancel: CancellationToken,
+    ) -> Result<EventStream, ProviderError> {
         self.requests.lock().unwrap().push(request);
         let next = self.turns.lock().unwrap().pop_front();
         let turn = match next {
             Some(t) => t?,
-            None => self.repeat_last.clone().ok_or_else(|| ProviderError::Http { status: 500, body: "script exhausted".into() })?,
+            None => self
+                .repeat_last
+                .clone()
+                .ok_or_else(|| ProviderError::Http {
+                    status: 500,
+                    body: "script exhausted".into(),
+                })?,
         };
         let mut events = Vec::new();
         if !turn.thinking.is_empty() {
@@ -105,12 +144,25 @@ impl Provider for ScriptedProvider {
             events.push(Ok(StreamEvent::TextDelta(chunk.iter().collect())));
         }
         for (i, c) in turn.tool_calls.iter().enumerate() {
-            events.push(Ok(StreamEvent::ToolCall { id: format!("call_{i}_{}", c.name), name: c.name.clone(), arguments: c.arguments.clone() }));
+            events.push(Ok(StreamEvent::ToolCall {
+                id: format!("call_{i}_{}", c.name),
+                name: c.name.clone(),
+                arguments: c.arguments.clone(),
+            }));
         }
-        let stop_reason = if turn.tool_calls.is_empty() { StopReason::Stop } else { StopReason::ToolUse };
+        let stop_reason = if turn.tool_calls.is_empty() {
+            StopReason::Stop
+        } else {
+            StopReason::ToolUse
+        };
         events.push(Ok(StreamEvent::Done {
             stop_reason,
-            usage: Usage { input: turn.input_tokens, output: turn.output_tokens, total_tokens: turn.input_tokens + turn.output_tokens, ..Default::default() },
+            usage: Usage {
+                input: turn.input_tokens,
+                output: turn.output_tokens,
+                total_tokens: turn.input_tokens + turn.output_tokens,
+                ..Default::default()
+            },
         }));
         Ok(Box::pin(futures::stream::iter(events)))
     }

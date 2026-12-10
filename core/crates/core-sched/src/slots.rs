@@ -61,7 +61,8 @@ impl Drop for SlotGuard {
     fn drop(&mut self) {
         let mut st = self.slots.state.lock().unwrap();
         st.holders[self.slot] = None;
-        st.history.push((self.lane.clone(), self.started, Instant::now()));
+        st.history
+            .push((self.lane.clone(), self.started, Instant::now()));
         if st.history.len() > 10_000 {
             st.history.drain(..5_000);
         }
@@ -75,7 +76,13 @@ impl InferenceSlots {
     pub fn new(parallel: usize, kv: Option<Arc<dyn KvCache>>) -> Self {
         let n = parallel.max(1);
         Self {
-            state: Arc::new(Mutex::new(State { holders: vec![None; n], loaded: vec![None; n], waiters: VecDeque::new(), seq: 0, history: Vec::new() })),
+            state: Arc::new(Mutex::new(State {
+                holders: vec![None; n],
+                loaded: vec![None; n],
+                waiters: VecDeque::new(),
+                seq: 0,
+                history: Vec::new(),
+            })),
             notify: Arc::new(Notify::new()),
             kv,
         }
@@ -94,12 +101,22 @@ impl InferenceSlots {
             let notified = self.notify.notified();
             let granted = {
                 let mut st = self.state.lock().unwrap();
-                let best = st.waiters.iter().min_by_key(|w| (w.priority, w.seq)).map(|w| w.seq);
+                let best = st
+                    .waiters
+                    .iter()
+                    .min_by_key(|w| (w.priority, w.seq))
+                    .map(|w| w.seq);
                 let free = st.holders.iter().position(Option::is_none);
                 match (best == Some(seq), free) {
                     (true, Some(_)) => {
                         // Prefer a free slot that already holds this lane's KV state.
-                        let slot = st.holders.iter().enumerate().position(|(i, h)| h.is_none() && st.loaded[i].as_deref() == Some(lane)).or(free).unwrap();
+                        let slot = st
+                            .holders
+                            .iter()
+                            .enumerate()
+                            .position(|(i, h)| h.is_none() && st.loaded[i].as_deref() == Some(lane))
+                            .or(free)
+                            .unwrap();
                         st.waiters.retain(|w| w.seq != seq);
                         st.holders[slot] = Some(lane.into());
                         let previous = st.loaded[slot].replace(lane.into());
@@ -119,7 +136,12 @@ impl InferenceSlots {
                         kv.restore(slot, lane).await;
                     }
                 }
-                return SlotGuard { slots: self.clone(), slot, lane: lane.into(), started: Instant::now() };
+                return SlotGuard {
+                    slots: self.clone(),
+                    slot,
+                    lane: lane.into(),
+                    started: Instant::now(),
+                };
             }
             notified.await;
         }
@@ -130,7 +152,15 @@ impl InferenceSlots {
         let st = self.state.lock().unwrap();
         let now = Instant::now();
         let from = now.checked_sub(window).unwrap_or(now);
-        let busy: f64 = st.history.iter().map(|(_, s, e)| (*e).max(from).saturating_duration_since((*s).max(from)).as_secs_f64()).sum();
+        let busy: f64 = st
+            .history
+            .iter()
+            .map(|(_, s, e)| {
+                (*e).max(from)
+                    .saturating_duration_since((*s).max(from))
+                    .as_secs_f64()
+            })
+            .sum();
         let slots = st.holders.len() as f64;
         (busy / (window.as_secs_f64() * slots)).min(1.0)
     }
@@ -150,7 +180,10 @@ mod tests {
             self.0.lock().unwrap().push(format!("save {slot} {lane}"));
         }
         async fn restore(&self, slot: usize, lane: &str) {
-            self.0.lock().unwrap().push(format!("restore {slot} {lane}"));
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("restore {slot} {lane}"));
         }
     }
 
@@ -199,7 +232,11 @@ mod tests {
     async fn tok_022_parallel_slots_run_concurrently() {
         let slots = InferenceSlots::new(2, None);
         let a = slots.acquire("a", Priority::Background).await;
-        let b = tokio::time::timeout(Duration::from_millis(100), slots.acquire("b", Priority::Background)).await;
+        let b = tokio::time::timeout(
+            Duration::from_millis(100),
+            slots.acquire("b", Priority::Background),
+        )
+        .await;
         assert!(b.is_ok());
         assert_ne!(a.slot, b.unwrap().slot);
     }

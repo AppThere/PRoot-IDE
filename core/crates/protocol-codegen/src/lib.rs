@@ -29,22 +29,30 @@ impl Paths {
         Self {
             schema: root.join("protocol/shell-protocol.schema.json"),
             rust_out: root.join("core/crates/core-protocol/src/generated.rs"),
-            kotlin_out: root.join("shell/shell-protocol/src/commonMain/kotlin/app/shell/protocol/Generated.kt"),
+            kotlin_out: root
+                .join("shell/shell-protocol/src/commonMain/kotlin/app/shell/protocol/Generated.kt"),
         }
     }
 }
 
 /// The repository root, derived from this crate's location.
 pub fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..").canonicalize().expect("repo root")
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../..")
+        .canonicalize()
+        .expect("repo root")
 }
 
 /// Generate both outputs. With `check`, nothing is written and the stale paths are returned.
 pub fn run(paths: &Paths, check: bool) -> Result<Vec<PathBuf>> {
-    let text = std::fs::read_to_string(&paths.schema).with_context(|| format!("reading {}", paths.schema.display()))?;
+    let text = std::fs::read_to_string(&paths.schema)
+        .with_context(|| format!("reading {}", paths.schema.display()))?;
     let schema = Schema::parse(&text)?;
     let mut stale = Vec::new();
-    for (path, content) in [(&paths.rust_out, schema.rust()?), (&paths.kotlin_out, schema.kotlin()?)] {
+    for (path, content) in [
+        (&paths.rust_out, schema.rust()?),
+        (&paths.kotlin_out, schema.kotlin()?),
+    ] {
         let current = std::fs::read_to_string(path).unwrap_or_default();
         if current != content {
             if check {
@@ -83,9 +91,16 @@ struct Field {
 
 #[derive(Debug)]
 enum Def {
-    Object { fields: Vec<Field> },
-    Enum { values: Vec<String> },
-    Union { discriminator: String, variants: Vec<(String, String)> }, // (tag, def name)
+    Object {
+        fields: Vec<Field>,
+    },
+    Enum {
+        values: Vec<String>,
+    },
+    Union {
+        discriminator: String,
+        variants: Vec<(String, String)>,
+    }, // (tag, def name)
 }
 
 #[derive(Debug)]
@@ -106,7 +121,9 @@ pub struct Schema {
 }
 
 fn doc_of(v: &Value) -> Option<String> {
-    v.get("description").and_then(Value::as_str).map(str::to_string)
+    v.get("description")
+        .and_then(Value::as_str)
+        .map(str::to_string)
 }
 
 fn parse_ty(v: &Value, ctx: &str) -> Result<Ty> {
@@ -114,7 +131,9 @@ fn parse_ty(v: &Value, ctx: &str) -> Result<Ty> {
         return Ok(Ty::Any);
     }
     if let Some(r) = v.get("$ref").and_then(Value::as_str) {
-        let name = r.strip_prefix("#/$defs/").ok_or_else(|| anyhow!("{ctx}: unsupported $ref {r}"))?;
+        let name = r
+            .strip_prefix("#/$defs/")
+            .ok_or_else(|| anyhow!("{ctx}: unsupported $ref {r}"))?;
         return Ok(Ty::Ref(name.to_string()));
     }
     match v.get("type").and_then(Value::as_str) {
@@ -126,7 +145,11 @@ fn parse_ty(v: &Value, ctx: &str) -> Result<Ty> {
             Some("int64") | None => Ok(Ty::I64),
             Some(f) => bail!("{ctx}: unsupported integer format {f}"),
         },
-        Some("array") => Ok(Ty::Array(Box::new(parse_ty(v.get("items").ok_or_else(|| anyhow!("{ctx}: array without items"))?, ctx)?))),
+        Some("array") => Ok(Ty::Array(Box::new(parse_ty(
+            v.get("items")
+                .ok_or_else(|| anyhow!("{ctx}: array without items"))?,
+            ctx,
+        )?))),
         Some("object") => match v.get("additionalProperties") {
             Some(ap) if ap.is_object() => Ok(Ty::Map(Box::new(parse_ty(ap, ctx)?))),
             _ => bail!("{ctx}: inline objects are not supported; add a $defs entry"),
@@ -138,40 +161,88 @@ fn parse_ty(v: &Value, ctx: &str) -> Result<Ty> {
 impl Schema {
     pub fn parse(text: &str) -> Result<Self> {
         let root: Value = serde_json::from_str(text)?;
-        let version = root.get("x-protocol-version").and_then(Value::as_str).ok_or_else(|| anyhow!("missing x-protocol-version"))?.to_string();
-        let raw_defs = root.get("$defs").and_then(Value::as_object).ok_or_else(|| anyhow!("missing $defs"))?;
+        let version = root
+            .get("x-protocol-version")
+            .and_then(Value::as_str)
+            .ok_or_else(|| anyhow!("missing x-protocol-version"))?
+            .to_string();
+        let raw_defs = root
+            .get("$defs")
+            .and_then(Value::as_object)
+            .ok_or_else(|| anyhow!("missing $defs"))?;
         let mut defs = BTreeMap::new();
         let mut variant_of = BTreeMap::new();
         for (name, v) in raw_defs {
             let doc = doc_of(v);
             let def = if let Some(one_of) = v.get("oneOf").and_then(Value::as_array) {
-                let discriminator = v.get("x-discriminator").and_then(Value::as_str).ok_or_else(|| anyhow!("{name}: oneOf needs x-discriminator"))?.to_string();
+                let discriminator = v
+                    .get("x-discriminator")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| anyhow!("{name}: oneOf needs x-discriminator"))?
+                    .to_string();
                 let mut variants = Vec::new();
                 for item in one_of {
-                    let Ty::Ref(vname) = parse_ty(item, name)? else { bail!("{name}: oneOf members must be $refs") };
-                    let vdef = raw_defs.get(&vname).ok_or_else(|| anyhow!("{name}: unknown variant {vname}"))?;
+                    let Ty::Ref(vname) = parse_ty(item, name)? else {
+                        bail!("{name}: oneOf members must be $refs")
+                    };
+                    let vdef = raw_defs
+                        .get(&vname)
+                        .ok_or_else(|| anyhow!("{name}: unknown variant {vname}"))?;
                     let tag = vdef
                         .pointer(&format!("/properties/{discriminator}/const"))
                         .and_then(Value::as_str)
-                        .ok_or_else(|| anyhow!("{vname}: missing const discriminator '{discriminator}'"))?
+                        .ok_or_else(|| {
+                            anyhow!("{vname}: missing const discriminator '{discriminator}'")
+                        })?
                         .to_string();
-                    if variant_of.insert(vname.clone(), (name.clone(), discriminator.clone(), tag.clone())).is_some() {
+                    if variant_of
+                        .insert(
+                            vname.clone(),
+                            (name.clone(), discriminator.clone(), tag.clone()),
+                        )
+                        .is_some()
+                    {
                         bail!("{vname} is a variant of more than one union");
                     }
                     variants.push((tag, vname));
                 }
-                Def::Union { discriminator, variants }
+                Def::Union {
+                    discriminator,
+                    variants,
+                }
             } else if let Some(values) = v.get("enum").and_then(Value::as_array) {
-                Def::Enum { values: values.iter().map(|x| x.as_str().map(str::to_string).ok_or_else(|| anyhow!("{name}: enum values must be strings"))).collect::<Result<_>>()? }
+                Def::Enum {
+                    values: values
+                        .iter()
+                        .map(|x| {
+                            x.as_str()
+                                .map(str::to_string)
+                                .ok_or_else(|| anyhow!("{name}: enum values must be strings"))
+                        })
+                        .collect::<Result<_>>()?,
+                }
             } else if v.get("type").and_then(Value::as_str) == Some("object") {
-                let props = v.get("properties").and_then(Value::as_object).cloned().unwrap_or_default();
-                let required: Vec<&str> = v.get("required").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+                let props = v
+                    .get("properties")
+                    .and_then(Value::as_object)
+                    .cloned()
+                    .unwrap_or_default();
+                let required: Vec<&str> = v
+                    .get("required")
+                    .and_then(Value::as_array)
+                    .map(|a| a.iter().filter_map(Value::as_str).collect())
+                    .unwrap_or_default();
                 let mut fields = Vec::new();
                 for (pname, pv) in &props {
                     if pv.get("const").is_some() {
                         continue; // discriminator, handled by the union
                     }
-                    fields.push(Field { json_name: pname.clone(), ty: parse_ty(pv, &format!("{name}.{pname}"))?, required: required.contains(&pname.as_str()), doc: doc_of(pv) });
+                    fields.push(Field {
+                        json_name: pname.clone(),
+                        ty: parse_ty(pv, &format!("{name}.{pname}"))?,
+                        required: required.contains(&pname.as_str()),
+                        doc: doc_of(pv),
+                    });
                 }
                 for r in &required {
                     if !props.contains_key(*r) {
@@ -188,19 +259,34 @@ impl Schema {
             let mut out = Vec::new();
             if let Some(m) = root.get(key).and_then(Value::as_object) {
                 for (mname, mv) in m {
-                    let params = mv.get("params").and_then(Value::as_str).ok_or_else(|| anyhow!("{mname}: missing params"))?.to_string();
+                    let params = mv
+                        .get("params")
+                        .and_then(Value::as_str)
+                        .ok_or_else(|| anyhow!("{mname}: missing params"))?
+                        .to_string();
                     let result = mv.get("result").and_then(Value::as_str).map(str::to_string);
                     if with_result && result.is_none() {
                         bail!("{mname}: missing result");
                     }
-                    out.push(Method { name: mname.clone(), params, result, doc: doc_of_map(mv.as_object()) });
+                    out.push(Method {
+                        name: mname.clone(),
+                        params,
+                        result,
+                        doc: doc_of_map(mv.as_object()),
+                    });
                 }
             }
             Ok(out)
         };
         let methods = parse_methods("x-methods", true)?;
         let notifications = parse_methods("x-notifications", false)?;
-        let schema = Schema { version, defs, methods, notifications, variant_of };
+        let schema = Schema {
+            version,
+            defs,
+            methods,
+            notifications,
+            variant_of,
+        };
         schema.check_refs()?;
         Ok(schema)
     }
@@ -242,7 +328,9 @@ impl Schema {
             return false;
         }
         match self.defs.get(name) {
-            Some((Def::Object { fields }, _)) => fields.iter().all(|f| !f.required || ty_ok(self, &f.ty, depth)),
+            Some((Def::Object { fields }, _)) => fields
+                .iter()
+                .all(|f| !f.required || ty_ok(self, &f.ty, depth)),
             Some((Def::Enum { .. }, _)) => true,
             _ => false,
         }
@@ -252,17 +340,34 @@ impl Schema {
 
     pub fn rust(&self) -> Result<String> {
         let mut o = String::new();
-        writeln!(o, "// @generated by protocol-codegen from protocol/shell-protocol.schema.json. Do not edit (ARC-011).")?;
+        writeln!(
+            o,
+            "// @generated by protocol-codegen from protocol/shell-protocol.schema.json. Do not edit (ARC-011)."
+        )?;
         writeln!(o, "#![allow(clippy::all)]\n")?;
         writeln!(o, "use serde::{{Deserialize, Serialize}};\n")?;
         writeln!(o, "/// Semantic version of the Shell protocol (ARC-012).")?;
-        writeln!(o, "pub const PROTOCOL_VERSION: &str = \"{}\";\n", self.version)?;
+        writeln!(
+            o,
+            "pub const PROTOCOL_VERSION: &str = \"{}\";\n",
+            self.version
+        )?;
         writeln!(o, "/// JSON-RPC method names, Shell to Core.")?;
         writeln!(o, "pub mod methods {{")?;
         for m in &self.methods {
             write_rust_doc(&mut o, m.doc.as_deref(), "    ")?;
-            writeln!(o, "    /// Params: [`super::{}`]. Result: [`super::{}`].", m.params, m.result.as_deref().unwrap_or("Empty"))?;
-            writeln!(o, "    pub const {}: &str = \"{}\";", const_name(&m.name), m.name)?;
+            writeln!(
+                o,
+                "    /// Params: [`super::{}`]. Result: [`super::{}`].",
+                m.params,
+                m.result.as_deref().unwrap_or("Empty")
+            )?;
+            writeln!(
+                o,
+                "    pub const {}: &str = \"{}\";",
+                const_name(&m.name),
+                m.name
+            )?;
         }
         writeln!(o, "}}\n")?;
         writeln!(o, "/// JSON-RPC notification names, Core to Shell.")?;
@@ -270,7 +375,12 @@ impl Schema {
         for m in &self.notifications {
             write_rust_doc(&mut o, m.doc.as_deref(), "    ")?;
             writeln!(o, "    /// Params: [`super::{}`].", m.params)?;
-            writeln!(o, "    pub const {}: &str = \"{}\";", const_name(&m.name), m.name)?;
+            writeln!(
+                o,
+                "    pub const {}: &str = \"{}\";",
+                const_name(&m.name),
+                m.name
+            )?;
         }
         writeln!(o, "}}")?;
         for (name, (def, doc)) in &self.defs {
@@ -278,8 +388,15 @@ impl Schema {
             write_rust_doc(&mut o, doc.as_deref(), "")?;
             match def {
                 Def::Object { fields } => {
-                    let default = if self.defaultable(name, 0) { "Default, " } else { "" };
-                    writeln!(o, "#[derive(Debug, Clone, PartialEq, {default}Serialize, Deserialize)]")?;
+                    let default = if self.defaultable(name, 0) {
+                        "Default, "
+                    } else {
+                        ""
+                    };
+                    writeln!(
+                        o,
+                        "#[derive(Debug, Clone, PartialEq, {default}Serialize, Deserialize)]"
+                    )?;
                     writeln!(o, "pub struct {name} {{")?;
                     for f in fields {
                         write_rust_doc(&mut o, f.doc.as_deref(), "    ")?;
@@ -293,14 +410,21 @@ impl Schema {
                             }
                             writeln!(o, "    pub {rust_name}: {base},")?;
                         } else {
-                            writeln!(o, "    #[serde(rename = \"{}\", default, skip_serializing_if = \"Option::is_none\")]", f.json_name)?;
+                            writeln!(
+                                o,
+                                "    #[serde(rename = \"{}\", default, skip_serializing_if = \"Option::is_none\")]",
+                                f.json_name
+                            )?;
                             writeln!(o, "    pub {rust_name}: Option<{base}>,")?;
                         }
                     }
                     writeln!(o, "}}")?;
                 }
                 Def::Enum { values } => {
-                    writeln!(o, "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]")?;
+                    writeln!(
+                        o,
+                        "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]"
+                    )?;
                     writeln!(o, "pub enum {name} {{")?;
                     for (i, v) in values.iter().enumerate() {
                         if i == 0 {
@@ -310,14 +434,23 @@ impl Schema {
                         writeln!(o, "    {},", pascal(v))?;
                     }
                     writeln!(o, "}}")?;
-                    writeln!(o, "\nimpl {name} {{\n    pub fn as_str(&self) -> &'static str {{\n        match self {{")?;
+                    writeln!(
+                        o,
+                        "\nimpl {name} {{\n    pub fn as_str(&self) -> &'static str {{\n        match self {{"
+                    )?;
                     for v in values {
                         writeln!(o, "            Self::{} => \"{v}\",", pascal(v))?;
                     }
                     writeln!(o, "        }}\n    }}\n}}")?;
                 }
-                Def::Union { discriminator, variants } => {
-                    writeln!(o, "#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]")?;
+                Def::Union {
+                    discriminator,
+                    variants,
+                } => {
+                    writeln!(
+                        o,
+                        "#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]"
+                    )?;
                     writeln!(o, "#[serde(tag = \"{discriminator}\")]")?;
                     writeln!(o, "pub enum {name} {{")?;
                     for (tag, vname) in variants {
@@ -326,7 +459,11 @@ impl Schema {
                     }
                     writeln!(o, "}}")?;
                     for (tag, vname) in variants {
-                        writeln!(o, "\nimpl From<{vname}> for {name} {{\n    fn from(v: {vname}) -> Self {{\n        Self::{}(v)\n    }}\n}}", pascal(tag))?;
+                        writeln!(
+                            o,
+                            "\nimpl From<{vname}> for {name} {{\n    fn from(v: {vname}) -> Self {{\n        Self::{}(v)\n    }}\n}}",
+                            pascal(tag)
+                        )?;
                     }
                 }
             }
@@ -338,29 +475,55 @@ impl Schema {
 
     pub fn kotlin(&self) -> Result<String> {
         let mut o = String::new();
-        writeln!(o, "// @generated by protocol-codegen from protocol/shell-protocol.schema.json. Do not edit (ARC-011).")?;
+        writeln!(
+            o,
+            "// @generated by protocol-codegen from protocol/shell-protocol.schema.json. Do not edit (ARC-011)."
+        )?;
         writeln!(o, "@file:OptIn(ExperimentalSerializationApi::class)")?;
         writeln!(o, "@file:Suppress(\"unused\")\n")?;
         writeln!(o, "package app.shell.protocol\n")?;
-        writeln!(o, "import kotlinx.serialization.ExperimentalSerializationApi")?;
+        writeln!(
+            o,
+            "import kotlinx.serialization.ExperimentalSerializationApi"
+        )?;
         writeln!(o, "import kotlinx.serialization.SerialName")?;
         writeln!(o, "import kotlinx.serialization.Serializable")?;
-        writeln!(o, "import kotlinx.serialization.json.JsonClassDiscriminator")?;
+        writeln!(
+            o,
+            "import kotlinx.serialization.json.JsonClassDiscriminator"
+        )?;
         writeln!(o, "import kotlinx.serialization.json.JsonElement\n")?;
-        writeln!(o, "/** Semantic version of the Shell protocol (ARC-012). */")?;
-        writeln!(o, "public const val PROTOCOL_VERSION: String = \"{}\"\n", self.version)?;
+        writeln!(
+            o,
+            "/** Semantic version of the Shell protocol (ARC-012). */"
+        )?;
+        writeln!(
+            o,
+            "public const val PROTOCOL_VERSION: String = \"{}\"\n",
+            self.version
+        )?;
         writeln!(o, "/** JSON-RPC method names, Shell to Core. */")?;
         writeln!(o, "public object Methods {{")?;
         for m in &self.methods {
             write_kdoc(&mut o, m.doc.as_deref(), "    ")?;
-            writeln!(o, "    public const val {}: String = \"{}\"", const_name(&m.name), m.name)?;
+            writeln!(
+                o,
+                "    public const val {}: String = \"{}\"",
+                const_name(&m.name),
+                m.name
+            )?;
         }
         writeln!(o, "}}\n")?;
         writeln!(o, "/** JSON-RPC notification names, Core to Shell. */")?;
         writeln!(o, "public object Notifications {{")?;
         for m in &self.notifications {
             write_kdoc(&mut o, m.doc.as_deref(), "    ")?;
-            writeln!(o, "    public const val {}: String = \"{}\"", const_name(&m.name), m.name)?;
+            writeln!(
+                o,
+                "    public const val {}: String = \"{}\"",
+                const_name(&m.name),
+                m.name
+            )?;
         }
         writeln!(o, "}}")?;
         for (name, (def, doc)) in &self.defs {
@@ -376,7 +539,10 @@ impl Schema {
                     }
                     if fields.is_empty() {
                         // A data class needs at least one property.
-                        writeln!(o, "public class {name}{supertype} {{\n    override fun equals(other: Any?): Boolean = other is {name}\n    override fun hashCode(): Int = 0\n    override fun toString(): String = \"{name}()\"\n}}")?;
+                        writeln!(
+                            o,
+                            "public class {name}{supertype} {{\n    override fun equals(other: Any?): Boolean = other is {name}\n    override fun hashCode(): Int = 0\n    override fun toString(): String = \"{name}()\"\n}}"
+                        )?;
                         continue;
                     }
                     writeln!(o, "public data class {name}(")?;
@@ -386,7 +552,10 @@ impl Schema {
                         let base = kotlin_ty(&f.ty);
                         if f.required {
                             if f.ty == Ty::Any {
-                                writeln!(o, "    public val {ident}: {base} = kotlinx.serialization.json.JsonNull,")?;
+                                writeln!(
+                                    o,
+                                    "    public val {ident}: {base} = kotlinx.serialization.json.JsonNull,"
+                                )?;
                             } else {
                                 writeln!(o, "    public val {ident}: {base},")?;
                             }
@@ -416,7 +585,9 @@ impl Schema {
 }
 
 fn doc_of_map(m: Option<&Map<String, Value>>) -> Option<String> {
-    m.and_then(|m| m.get("doc")).and_then(Value::as_str).map(str::to_string)
+    m.and_then(|m| m.get("doc"))
+        .and_then(Value::as_str)
+        .map(str::to_string)
 }
 
 fn write_rust_doc(o: &mut String, doc: Option<&str>, indent: &str) -> std::fmt::Result {
@@ -473,7 +644,12 @@ fn split_words(s: &str) -> Vec<String> {
             }
             continue;
         }
-        let boundary = c.is_ascii_uppercase() && i > 0 && (chars[i - 1].is_ascii_lowercase() || chars[i - 1].is_ascii_digit() || chars.get(i + 1).is_some_and(|n| n.is_ascii_lowercase()) && chars[i - 1].is_ascii_uppercase());
+        let boundary = c.is_ascii_uppercase()
+            && i > 0
+            && (chars[i - 1].is_ascii_lowercase()
+                || chars[i - 1].is_ascii_digit()
+                || chars.get(i + 1).is_some_and(|n| n.is_ascii_lowercase())
+                    && chars[i - 1].is_ascii_uppercase());
         if boundary && !cur.is_empty() {
             words.push(std::mem::take(&mut cur));
         }
@@ -486,11 +662,19 @@ fn split_words(s: &str) -> Vec<String> {
 }
 
 fn snake(s: &str) -> String {
-    split_words(s).iter().map(|w| w.to_ascii_lowercase()).collect::<Vec<_>>().join("_")
+    split_words(s)
+        .iter()
+        .map(|w| w.to_ascii_lowercase())
+        .collect::<Vec<_>>()
+        .join("_")
 }
 
 fn const_name(s: &str) -> String {
-    split_words(s).iter().map(|w| w.to_ascii_uppercase()).collect::<Vec<_>>().join("_")
+    split_words(s)
+        .iter()
+        .map(|w| w.to_ascii_uppercase())
+        .collect::<Vec<_>>()
+        .join("_")
 }
 
 fn pascal(s: &str) -> String {
@@ -507,13 +691,52 @@ fn pascal(s: &str) -> String {
 }
 
 fn rust_ident(s: &str) -> String {
-    const KW: &[&str] = &["type", "match", "ref", "mod", "move", "fn", "impl", "self", "struct", "enum", "use", "where", "loop", "box", "async", "await", "dyn", "final"];
-    if KW.contains(&s) { format!("r#{s}") } else { s.to_string() }
+    const KW: &[&str] = &[
+        "type", "match", "ref", "mod", "move", "fn", "impl", "self", "struct", "enum", "use",
+        "where", "loop", "box", "async", "await", "dyn", "final",
+    ];
+    if KW.contains(&s) {
+        format!("r#{s}")
+    } else {
+        s.to_string()
+    }
 }
 
 fn kotlin_ident(s: &str) -> String {
-    const KW: &[&str] = &["as", "break", "class", "continue", "do", "else", "false", "for", "fun", "if", "in", "interface", "is", "null", "object", "package", "return", "super", "this", "throw", "true", "try", "typealias", "val", "var", "when", "while"];
-    if KW.contains(&s) { format!("`{s}`") } else { s.to_string() }
+    const KW: &[&str] = &[
+        "as",
+        "break",
+        "class",
+        "continue",
+        "do",
+        "else",
+        "false",
+        "for",
+        "fun",
+        "if",
+        "in",
+        "interface",
+        "is",
+        "null",
+        "object",
+        "package",
+        "return",
+        "super",
+        "this",
+        "throw",
+        "true",
+        "try",
+        "typealias",
+        "val",
+        "var",
+        "when",
+        "while",
+    ];
+    if KW.contains(&s) {
+        format!("`{s}`")
+    } else {
+        s.to_string()
+    }
 }
 
 #[cfg(test)]
@@ -542,6 +765,9 @@ mod tests {
     fn arc_011_generated_files_are_up_to_date() {
         let paths = Paths::from_repo_root(repo_root());
         let stale = run(&paths, true).expect("codegen runs");
-        assert!(stale.is_empty(), "stale generated files {stale:?}; run `cargo run -p protocol-codegen`");
+        assert!(
+            stale.is_empty(),
+            "stale generated files {stale:?}; run `cargo run -p protocol-codegen`"
+        );
     }
 }

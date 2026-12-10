@@ -88,26 +88,59 @@ pub fn choice(id: &str, args: &ChoiceArgs) -> Vec<Value> {
     }
     children.push("actions".into());
     comps.push(json!({"id": "actions", "component": "Row", "children": ["submit", "cancel"], "justify": "end"}));
-    comps.extend(button("submit", "Answer", "submit", true, json!({"choice": {"path": "/choice"}, "other": {"path": "/other"}})));
+    comps.extend(button(
+        "submit",
+        "Answer",
+        "submit",
+        true,
+        json!({"choice": {"path": "/choice"}, "other": {"path": "/other"}}),
+    ));
     comps.extend(button("cancel", "Skip", "cancel", false, json!({})));
-    comps.insert(0, json!({"id": "root", "component": "Card", "child": "body"}));
-    comps.insert(1, json!({"id": "body", "component": "Column", "children": children}));
+    comps.insert(
+        0,
+        json!({"id": "root", "component": "Card", "child": "body"}),
+    );
+    comps.insert(
+        1,
+        json!({"id": "body", "component": "Column", "children": children}),
+    );
     let initial = match &args.recommended {
         Some(r) => json!([r]),
         None => json!([]),
     };
-    vec![create(id), components(id, comps), data(id, json!({"choice": initial, "other": ""}))]
+    vec![
+        create(id),
+        components(id, comps),
+        data(id, json!({"choice": initial, "other": ""})),
+    ]
 }
 
-pub fn confirm(id: &str, question: &str, confirm_label: Option<&str>, deny_label: Option<&str>) -> Vec<Value> {
+pub fn confirm(
+    id: &str,
+    question: &str,
+    confirm_label: Option<&str>,
+    deny_label: Option<&str>,
+) -> Vec<Value> {
     let mut comps = vec![
         json!({"id": "root", "component": "Card", "child": "body"}),
         json!({"id": "body", "component": "Column", "children": ["q", "actions"]}),
         text("q", question, None),
         json!({"id": "actions", "component": "Row", "children": ["confirm", "deny"], "justify": "end"}),
     ];
-    comps.extend(button("confirm", confirm_label.unwrap_or("Yes"), "confirm", true, json!({})));
-    comps.extend(button("deny", deny_label.unwrap_or("No"), "deny", false, json!({})));
+    comps.extend(button(
+        "confirm",
+        confirm_label.unwrap_or("Yes"),
+        "confirm",
+        true,
+        json!({}),
+    ));
+    comps.extend(button(
+        "deny",
+        deny_label.unwrap_or("No"),
+        "deny",
+        false,
+        json!({}),
+    ));
     vec![create(id), components(id, comps), data(id, json!({}))]
 }
 
@@ -135,19 +168,34 @@ pub struct FormArgs {
 }
 
 pub fn form(id: &str, args: &FormArgs) -> Vec<Value> {
-    let mut comps = vec![json!({"id": "root", "component": "Card", "child": "body"}), text("title", &args.title, Some("h4"))];
+    let mut comps = vec![
+        json!({"id": "root", "component": "Card", "child": "body"}),
+        text("title", &args.title, Some("h4")),
+    ];
     let mut children = vec!["title".to_string()];
     let mut model = serde_json::Map::new();
     let mut context = serde_json::Map::new();
     for f in &args.fields {
         let cid = format!("field-{}", f.id);
         let path = format!("/{}", f.id);
-        let label = if f.required { format!("{} *", f.label) } else { f.label.clone() };
+        let label = if f.required {
+            format!("{} *", f.label)
+        } else {
+            f.label.clone()
+        };
         let comp = match f.kind.as_str() {
-            "checkbox" => json!({"id": cid, "component": "CheckBox", "label": label, "value": {"path": path}}),
-            "date" => json!({"id": cid, "component": "DateTimeInput", "value": {"path": path}, "enableDate": true, "enableTime": false}),
-            "number" => json!({"id": cid, "component": "TextField", "label": label, "value": {"path": path}, "variant": "number"}),
-            _ => json!({"id": cid, "component": "TextField", "label": label, "value": {"path": path}}),
+            "checkbox" => {
+                json!({"id": cid, "component": "CheckBox", "label": label, "value": {"path": path}})
+            }
+            "date" => {
+                json!({"id": cid, "component": "DateTimeInput", "value": {"path": path}, "enableDate": true, "enableTime": false})
+            }
+            "number" => {
+                json!({"id": cid, "component": "TextField", "label": label, "value": {"path": path}, "variant": "number"})
+            }
+            _ => {
+                json!({"id": cid, "component": "TextField", "label": label, "value": {"path": path}})
+            }
         };
         let mut comp = comp;
         if f.required {
@@ -155,19 +203,45 @@ pub fn form(id: &str, args: &FormArgs) -> Vec<Value> {
         }
         comps.push(comp);
         children.push(cid);
-        model.insert(f.id.clone(), f.default.clone().unwrap_or(if f.kind == "checkbox" { json!(false) } else { json!("") }));
+        model.insert(
+            f.id.clone(),
+            f.default.clone().unwrap_or(if f.kind == "checkbox" {
+                json!(false)
+            } else {
+                json!("")
+            }),
+        );
         context.insert(f.id.clone(), json!({"path": path}));
     }
     children.push("actions".into());
-    comps.insert(1, json!({"id": "body", "component": "Column", "children": children}));
+    comps.insert(
+        1,
+        json!({"id": "body", "component": "Column", "children": children}),
+    );
     comps.push(json!({"id": "actions", "component": "Row", "children": ["submit", "cancel"], "justify": "end"}));
-    comps.extend(button("submit", "Submit", "submit", true, Value::Object(context)));
+    comps.extend(button(
+        "submit",
+        "Submit",
+        "submit",
+        true,
+        Value::Object(context),
+    ));
     comps.extend(button("cancel", "Cancel", "cancel", false, json!({})));
-    vec![create(id), components(id, comps), data(id, Value::Object(model))]
+    vec![
+        create(id),
+        components(id, comps),
+        data(id, Value::Object(model)),
+    ]
 }
 
 /// `ask.approve`: the command approval surface (`AGT-020`, `A2U-011`).
-pub fn approve_command(id: &str, command: &str, cwd: &str, risk: &str, reason: Option<&str>) -> Vec<Value> {
+pub fn approve_command(
+    id: &str,
+    command: &str,
+    cwd: &str,
+    risk: &str,
+    reason: Option<&str>,
+) -> Vec<Value> {
     let mut comps = vec![
         json!({"id": "root", "component": "Card", "child": "body"}),
         json!({"id": "body", "component": "Column", "children": ["cmd", "always", "actions"]}),
@@ -180,9 +254,19 @@ pub fn approve_command(id: &str, command: &str, cwd: &str, risk: &str, reason: O
         comps[1]["children"] = json!(["cmd", "actions"]);
         comps.remove(3);
     }
-    comps.extend(button("approve", "Run", "approve", true, json!({"always": {"path": "/always"}})));
+    comps.extend(button(
+        "approve",
+        "Run",
+        "approve",
+        true,
+        json!({"always": {"path": "/always"}}),
+    ));
     comps.extend(button("deny", "Deny", "deny", false, json!({})));
-    vec![create(id), components(id, comps), data(id, json!({"always": false}))]
+    vec![
+        create(id),
+        components(id, comps),
+        data(id, json!({"always": false})),
+    ]
 }
 
 /// Approval for a non-command action (file write outside the workspace, network, budget).
@@ -213,18 +297,63 @@ mod tests {
 
     #[test]
     fn a2u_001_helpers_compile_to_valid_a2ui() {
-        valid(&choice("c", &ChoiceArgs {
-            question: "Which storage?".into(),
-            options: vec![ChoiceOption { label: "SQLite".into(), value: "sqlite".into(), description: Some("embedded".into()) }, ChoiceOption { label: "Files".into(), value: "files".into(), description: None }],
-            recommended: Some("sqlite".into()),
-            multiple: false,
-            allow_free_text: true,
-        }));
+        valid(&choice(
+            "c",
+            &ChoiceArgs {
+                question: "Which storage?".into(),
+                options: vec![
+                    ChoiceOption {
+                        label: "SQLite".into(),
+                        value: "sqlite".into(),
+                        description: Some("embedded".into()),
+                    },
+                    ChoiceOption {
+                        label: "Files".into(),
+                        value: "files".into(),
+                        description: None,
+                    },
+                ],
+                recommended: Some("sqlite".into()),
+                multiple: false,
+                allow_free_text: true,
+            },
+        ));
         valid(&confirm("k", "Continue?", None, None));
-        valid(&form("f", &FormArgs { title: "Release".into(), fields: vec![FormField { id: "version".into(), label: "Version".into(), kind: "text".into(), required: true, default: None }, FormField { id: "draft".into(), label: "Draft".into(), kind: "checkbox".into(), required: false, default: None }] }));
+        valid(&form(
+            "f",
+            &FormArgs {
+                title: "Release".into(),
+                fields: vec![
+                    FormField {
+                        id: "version".into(),
+                        label: "Version".into(),
+                        kind: "text".into(),
+                        required: true,
+                        default: None,
+                    },
+                    FormField {
+                        id: "draft".into(),
+                        label: "Draft".into(),
+                        kind: "checkbox".into(),
+                        required: false,
+                        default: None,
+                    },
+                ],
+            },
+        ));
         valid(&approve_command("a", "cargo test", "/p", "mutating", None));
-        valid(&approve_command("d", "rm -rf build", "/p", "destructive", Some("clean")));
-        valid(&approve_action("b", "Token budget reached", "200000 tokens used"));
+        valid(&approve_command(
+            "d",
+            "rm -rf build",
+            "/p",
+            "destructive",
+            Some("clean"),
+        ));
+        valid(&approve_action(
+            "b",
+            "Token budget reached",
+            "200000 tokens used",
+        ));
     }
 
     #[test]

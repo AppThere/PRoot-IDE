@@ -25,7 +25,7 @@ pub enum FileError {
     Io(#[from] io::Error),
     #[error(transparent)]
     Buffer(#[from] BufferError),
-    #[error("oldText was not found in {0}")]
+    #[error("oldText was not found in {0}; the file may have changed, re-read it and retry")]
     NotFound(String),
     #[error("oldText matches {count} places in {path}; include more context so it is unique")]
     Ambiguous { path: String, count: usize },
@@ -62,7 +62,10 @@ pub fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let tmp = path.with_file_name(format!(".{}.app-tmp", path.file_name().and_then(|n| n.to_str()).unwrap_or("file")));
+    let tmp = path.with_file_name(format!(
+        ".{}.app-tmp",
+        path.file_name().and_then(|n| n.to_str()).unwrap_or("file")
+    ));
     std::fs::write(&tmp, text)?;
     std::fs::rename(&tmp, path)
 }
@@ -99,7 +102,10 @@ impl LiveFiles {
     /// Apply an editor (user) edit made against `base_version`.
     pub fn user_edit(&self, path: &Path, base_version: u64, edit: Edit) -> Result<u64, FileError> {
         let mut st = self.state.lock().unwrap();
-        let b = st.buffers.get_mut(&key(path)).ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "buffer not open"))?;
+        let b = st
+            .buffers
+            .get_mut(&key(path))
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "buffer not open"))?;
         Ok(b.apply(base_version, edit, Origin::User)?.version)
     }
 
@@ -107,7 +113,10 @@ impl LiveFiles {
     pub fn save(&self, path: &Path) -> Result<(), FileError> {
         let k = key(path);
         let mut st = self.state.lock().unwrap();
-        let b = st.buffers.get_mut(&k).ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "buffer not open"))?;
+        let b = st
+            .buffers
+            .get_mut(&k)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "buffer not open"))?;
         write_atomic(&k, &b.text())?;
         b.saved_version = b.version();
         Ok(())
@@ -120,13 +129,19 @@ impl LiveFiles {
         if let Some(b) = st.buffers.get(&k) {
             let (text, v) = (b.text(), b.version());
             st.reads.insert((reader.to_string(), k), v);
-            return Ok(ReadResult { text, version: Some(v) });
+            return Ok(ReadResult {
+                text,
+                version: Some(v),
+            });
         }
         drop(st);
         if std::fs::metadata(&k)?.len() > LARGE_FILE_BYTES {
             return Err(FileError::TooLarge(path.display().to_string()));
         }
-        Ok(ReadResult { text: std::fs::read_to_string(&k)?, version: None })
+        Ok(ReadResult {
+            text: std::fs::read_to_string(&k)?,
+            version: None,
+        })
     }
 
     /// The agent's `write`: replaces the whole file or buffer.
@@ -134,9 +149,17 @@ impl LiveFiles {
         let k = key(path);
         let mut st = self.state.lock().unwrap();
         if st.buffers.contains_key(&k) {
-            let read_v = st.reads.get(&(reader.to_string(), k.clone())).copied().unwrap_or(0);
+            let read_v = st
+                .reads
+                .get(&(reader.to_string(), k.clone()))
+                .copied()
+                .unwrap_or(0);
             let b = st.buffers.get_mut(&k).unwrap();
-            let edit = Edit { start: 0, end: b.len_chars(), text: text.to_string() };
+            let edit = Edit {
+                start: 0,
+                end: b.len_chars(),
+                text: text.to_string(),
+            };
             Self::agent_apply(b, &k, read_v, edit, reader)?;
             let v = b.version();
             st.reads.insert((reader.to_string(), k), v);
@@ -152,13 +175,27 @@ impl LiveFiles {
         let k = key(path);
         let mut st = self.state.lock().unwrap();
         if st.buffers.contains_key(&k) {
-            let read_v = st.reads.get(&(reader.to_string(), k.clone())).copied().unwrap_or(0);
+            let read_v = st
+                .reads
+                .get(&(reader.to_string(), k.clone()))
+                .copied()
+                .unwrap_or(0);
             let b = st.buffers.get_mut(&k).unwrap();
             let text = b.text();
             let byte = unique_match(&text, old, path)?;
             let start = text[..byte].chars().count();
             let end = start + old.chars().count();
-            Self::agent_apply(b, &k, read_v, Edit { start, end, text: new.to_string() }, reader)?;
+            Self::agent_apply(
+                b,
+                &k,
+                read_v,
+                Edit {
+                    start,
+                    end,
+                    text: new.to_string(),
+                },
+                reader,
+            )?;
             let v = b.version();
             st.reads.insert((reader.to_string(), k), v);
             return Ok(());
@@ -174,7 +211,13 @@ impl LiveFiles {
         Ok(())
     }
 
-    fn agent_apply(b: &mut Buffer, path: &Path, read_v: u64, edit: Edit, reader: &str) -> Result<(), FileError> {
+    fn agent_apply(
+        b: &mut Buffer,
+        path: &Path,
+        read_v: u64,
+        edit: Edit,
+        reader: &str,
+    ) -> Result<(), FileError> {
         let was_clean = !b.is_dirty();
         b.apply_agent(read_v, edit, reader)?;
         if was_clean {
@@ -190,10 +233,15 @@ fn unique_match(text: &str, old: &str, path: &Path) -> Result<usize, FileError> 
         return Err(FileError::NotFound(path.display().to_string()));
     }
     let mut matches = text.match_indices(old);
-    let first = matches.next().ok_or_else(|| FileError::NotFound(path.display().to_string()))?;
+    let first = matches
+        .next()
+        .ok_or_else(|| FileError::NotFound(path.display().to_string()))?;
     let extra = matches.count();
     if extra > 0 {
-        return Err(FileError::Ambiguous { path: path.display().to_string(), count: extra + 1 });
+        return Err(FileError::Ambiguous {
+            path: path.display().to_string(),
+            count: extra + 1,
+        });
     }
     Ok(first.0)
 }
@@ -216,7 +264,10 @@ mod tests {
         files.user_edit(&p, v0, Edit::insert(8, " 1 ")).unwrap();
         // Agent edits fn b: allowed, buffer is dirty so disk is untouched.
         files.edit(&p, "fn b() {}", "fn b() { 2 }", "s1").unwrap();
-        assert_eq!(std::fs::read_to_string(&p).unwrap(), "fn a() {}\nfn b() {}\n");
+        assert_eq!(
+            std::fs::read_to_string(&p).unwrap(),
+            "fn a() {}\nfn b() {}\n"
+        );
         let live = files.read(&p, "s2").unwrap().text;
         assert_eq!(live, "fn a() { 1 }\nfn b() { 2 }\n");
 
@@ -225,7 +276,17 @@ mod tests {
         std::fs::write(&p2, "x = 1\ny = 2\n").unwrap();
         let (_, v) = files.open(&p2).unwrap();
         files.read(&p2, "s3").unwrap();
-        files.user_edit(&p2, v, Edit { start: 4, end: 5, text: "10".into() }).unwrap();
+        files
+            .user_edit(
+                &p2,
+                v,
+                Edit {
+                    start: 4,
+                    end: 5,
+                    text: "10".into(),
+                },
+            )
+            .unwrap();
         let err = files.edit(&p2, "x = 10", "x = 11", "s3").unwrap_err();
         assert!(err.to_string().contains("re-read"), "{err}");
         // After re-reading the edit goes through.
@@ -251,8 +312,14 @@ mod tests {
         let p = dir.path().join("d.txt");
         std::fs::write(&p, "a a").unwrap();
         let files = LiveFiles::new();
-        assert!(matches!(files.edit(&p, "a", "b", "s"), Err(FileError::Ambiguous { count: 2, .. })));
-        assert!(matches!(files.edit(&p, "zzz", "b", "s"), Err(FileError::NotFound(_))));
+        assert!(matches!(
+            files.edit(&p, "a", "b", "s"),
+            Err(FileError::Ambiguous { count: 2, .. })
+        ));
+        assert!(matches!(
+            files.edit(&p, "zzz", "b", "s"),
+            Err(FileError::NotFound(_))
+        ));
         files.edit(&p, "a a", "b", "s").unwrap();
         assert_eq!(std::fs::read_to_string(&p).unwrap(), "b");
     }

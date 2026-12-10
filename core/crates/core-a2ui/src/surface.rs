@@ -42,7 +42,9 @@ impl SurfaceLookup for SurfaceStore {
     }
 
     fn has_component(&self, surface_id: &str, id: &str) -> bool {
-        self.surfaces.get(surface_id).is_some_and(|s| s.components.contains_key(id))
+        self.surfaces
+            .get(surface_id)
+            .is_some_and(|s| s.components.contains_key(id))
     }
 }
 
@@ -53,7 +55,11 @@ pub fn set_pointer(root: &mut Value, path: &str, value: Value) {
         return;
     }
     let mut cur = root;
-    let parts: Vec<String> = path.trim_start_matches('/').split('/').map(|p| p.replace("~1", "/").replace("~0", "~")).collect();
+    let parts: Vec<String> = path
+        .trim_start_matches('/')
+        .split('/')
+        .map(|p| p.replace("~1", "/").replace("~0", "~"))
+        .collect();
     for (i, part) in parts.iter().enumerate() {
         if !cur.is_object() {
             *cur = json!({});
@@ -69,7 +75,10 @@ pub fn set_pointer(root: &mut Value, path: &str, value: Value) {
 
 impl SurfaceStore {
     pub fn new(hosts: HostPolicy) -> Self {
-        Self { surfaces: BTreeMap::new(), hosts }
+        Self {
+            surfaces: BTreeMap::new(),
+            hosts,
+        }
     }
 
     pub fn get(&self, id: &str) -> Option<&Surface> {
@@ -81,9 +90,22 @@ impl SurfaceStore {
         validate_message(msg, self, &self.hosts.clone())?;
         if let Some(b) = msg.get("createSurface") {
             let id = b["surfaceId"].as_str().unwrap().to_string();
-            self.surfaces.insert(id.clone(), Surface { id, catalog: b["catalogId"].as_str().unwrap().into(), components: BTreeMap::new(), order: vec![], data: json!({}), answer: None });
+            self.surfaces.insert(
+                id.clone(),
+                Surface {
+                    id,
+                    catalog: b["catalogId"].as_str().unwrap().into(),
+                    components: BTreeMap::new(),
+                    order: vec![],
+                    data: json!({}),
+                    answer: None,
+                },
+            );
         } else if let Some(b) = msg.get("updateComponents") {
-            let s = self.surfaces.get_mut(b["surfaceId"].as_str().unwrap()).unwrap();
+            let s = self
+                .surfaces
+                .get_mut(b["surfaceId"].as_str().unwrap())
+                .unwrap();
             for c in b["components"].as_array().unwrap() {
                 let cid = c["id"].as_str().unwrap().to_string();
                 if !s.components.contains_key(&cid) {
@@ -92,9 +114,16 @@ impl SurfaceStore {
                 s.components.insert(cid, c.clone());
             }
         } else if let Some(b) = msg.get("updateDataModel") {
-            let s = self.surfaces.get_mut(b["surfaceId"].as_str().unwrap()).unwrap();
+            let s = self
+                .surfaces
+                .get_mut(b["surfaceId"].as_str().unwrap())
+                .unwrap();
             let path = b.get("path").and_then(Value::as_str).unwrap_or("");
-            set_pointer(&mut s.data, path, b.get("value").cloned().unwrap_or(Value::Null));
+            set_pointer(
+                &mut s.data,
+                path,
+                b.get("value").cloned().unwrap_or(Value::Null),
+            );
         } else if let Some(b) = msg.get("deleteSurface") {
             self.surfaces.remove(b["surfaceId"].as_str().unwrap());
         }
@@ -105,7 +134,10 @@ impl SurfaceStore {
     pub fn answer(&mut self, surface_id: &str, action: &str, context: Value) -> bool {
         match self.surfaces.get_mut(surface_id) {
             Some(s) if s.answer.is_none() => {
-                s.answer = Some(Answer { action: action.into(), context });
+                s.answer = Some(Answer {
+                    action: action.into(),
+                    context,
+                });
                 true
             }
             _ => false,
@@ -114,16 +146,28 @@ impl SurfaceStore {
 
     /// Messages that recreate every unanswered surface, for a Shell that attaches late.
     pub fn replay_open(&self) -> Vec<Value> {
-        self.surfaces.values().filter(|s| s.answer.is_none()).flat_map(replay_surface).collect()
+        self.surfaces
+            .values()
+            .filter(|s| s.answer.is_none())
+            .flat_map(replay_surface)
+            .collect()
     }
 
     pub fn open_ids(&self) -> Vec<String> {
-        self.surfaces.values().filter(|s| s.answer.is_none()).map(|s| s.id.clone()).collect()
+        self.surfaces
+            .values()
+            .filter(|s| s.answer.is_none())
+            .map(|s| s.id.clone())
+            .collect()
     }
 }
 
 pub fn replay_surface(s: &Surface) -> Vec<Value> {
-    let comps: Vec<Value> = s.order.iter().filter_map(|id| s.components.get(id).cloned()).collect();
+    let comps: Vec<Value> = s
+        .order
+        .iter()
+        .filter_map(|id| s.components.get(id).cloned())
+        .collect();
     vec![
         json!({"version": EMIT_VERSION, "createSurface": {"surfaceId": s.id, "catalogId": s.catalog}}),
         json!({"version": EMIT_VERSION, "updateComponents": {"surfaceId": s.id, "components": comps}}),
@@ -150,10 +194,16 @@ mod tests {
         for m in &replay {
             other.apply(m).unwrap();
         }
-        assert_eq!(other.get("c1").unwrap().components, store.get("c1").unwrap().components);
+        assert_eq!(
+            other.get("c1").unwrap().components,
+            store.get("c1").unwrap().components
+        );
 
         assert!(store.answer("c1", "confirm", json!({})));
-        assert!(!store.answer("c1", "deny", json!({})), "answered surfaces are read-only");
+        assert!(
+            !store.answer("c1", "deny", json!({})),
+            "answered surfaces are read-only"
+        );
         assert!(store.replay_open().is_empty());
     }
 

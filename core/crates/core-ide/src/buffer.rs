@@ -34,11 +34,19 @@ pub struct Edit {
 
 impl Edit {
     pub fn insert(at: usize, text: impl Into<String>) -> Self {
-        Self { start: at, end: at, text: text.into() }
+        Self {
+            start: at,
+            end: at,
+            text: text.into(),
+        }
     }
 
     pub fn delete(start: usize, end: usize) -> Self {
-        Self { start, end, text: String::new() }
+        Self {
+            start,
+            end,
+            text: String::new(),
+        }
     }
 
     fn new_len(&self) -> usize {
@@ -57,12 +65,18 @@ struct LoggedEdit {
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum BufferError {
     #[error("edit range {start}..{end} is outside the buffer (length {len})")]
-    OutOfRange { start: usize, end: usize, len: usize },
+    OutOfRange {
+        start: usize,
+        end: usize,
+        len: usize,
+    },
     #[error("base version {base} is newer than the buffer (version {current})")]
     FutureVersion { base: u64, current: u64 },
     #[error("base version {base} is too old to rebase (oldest kept {oldest}); re-read the buffer")]
     StaleVersion { base: u64, oldest: u64 },
-    #[error("the user changed lines {lines} since you read this file; re-read it and retry the edit")]
+    #[error(
+        "the user changed lines {lines} since you read this file; re-read it and retry the edit"
+    )]
     Conflict { lines: String },
     #[error("buffer is read-only")]
     ReadOnly,
@@ -91,7 +105,14 @@ pub const DEFAULT_LOG_LEN: usize = 4096;
 
 impl Buffer {
     pub fn new(text: &str) -> Self {
-        Self { rope: Rope::from_str(text), version: 0, log: VecDeque::new(), max_log: DEFAULT_LOG_LEN, read_only: false, saved_version: 0 }
+        Self {
+            rope: Rope::from_str(text),
+            version: 0,
+            log: VecDeque::new(),
+            max_log: DEFAULT_LOG_LEN,
+            read_only: false,
+            saved_version: 0,
+        }
     }
 
     pub fn with_log_len(mut self, n: usize) -> Self {
@@ -121,19 +142,34 @@ impl Buffer {
 
     fn edits_since(&self, base: u64) -> Result<impl Iterator<Item = &LoggedEdit>, BufferError> {
         if base > self.version {
-            return Err(BufferError::FutureVersion { base, current: self.version });
+            return Err(BufferError::FutureVersion {
+                base,
+                current: self.version,
+            });
         }
         if base < self.version {
-            let oldest_base = self.log.front().map(|e| e.version - 1).unwrap_or(self.version);
+            let oldest_base = self
+                .log
+                .front()
+                .map(|e| e.version - 1)
+                .unwrap_or(self.version);
             if base < oldest_base {
-                return Err(BufferError::StaleVersion { base, oldest: oldest_base });
+                return Err(BufferError::StaleVersion {
+                    base,
+                    oldest: oldest_base,
+                });
             }
         }
         Ok(self.log.iter().filter(move |e| e.version > base))
     }
 
     /// Apply an edit made against `base_version`, rebasing it over newer edits.
-    pub fn apply(&mut self, base_version: u64, edit: Edit, origin: Origin) -> Result<Applied, BufferError> {
+    pub fn apply(
+        &mut self,
+        base_version: u64,
+        edit: Edit,
+        origin: Origin,
+    ) -> Result<Applied, BufferError> {
         if self.read_only {
             return Err(BufferError::ReadOnly);
         }
@@ -148,7 +184,9 @@ impl Buffer {
             e = rebased;
         }
         if let Some((s, end)) = conflict {
-            return Err(BufferError::Conflict { lines: self.line_span(s, end) });
+            return Err(BufferError::Conflict {
+                lines: self.line_span(s, end),
+            });
         }
         self.apply_now(e, origin)
     }
@@ -157,16 +195,27 @@ impl Buffer {
     fn apply_now(&mut self, e: Edit, origin: Origin) -> Result<Applied, BufferError> {
         let len = self.rope.len_chars();
         if e.start > e.end || e.end > len {
-            return Err(BufferError::OutOfRange { start: e.start, end: e.end, len });
+            return Err(BufferError::OutOfRange {
+                start: e.start,
+                end: e.end,
+                len,
+            });
         }
         self.rope.remove(e.start..e.end);
         self.rope.insert(e.start, &e.text);
         self.version += 1;
-        self.log.push_back(LoggedEdit { version: self.version, edit: e.clone(), origin });
+        self.log.push_back(LoggedEdit {
+            version: self.version,
+            edit: e.clone(),
+            origin,
+        });
         while self.log.len() > self.max_log {
             self.log.pop_front();
         }
-        Ok(Applied { version: self.version, edit: e })
+        Ok(Applied {
+            version: self.version,
+            edit: e,
+        })
     }
 
     /// Ranges (in current coordinates) that users changed since `version`.
@@ -190,14 +239,21 @@ impl Buffer {
 
     /// Agent edit expressed in current coordinates, checked against user
     /// changes made since the agent read the buffer at `read_version` (`EDT-002`).
-    pub fn apply_agent(&mut self, read_version: u64, edit: Edit, agent: &str) -> Result<Applied, BufferError> {
+    pub fn apply_agent(
+        &mut self,
+        read_version: u64,
+        edit: Edit,
+        agent: &str,
+    ) -> Result<Applied, BufferError> {
         if self.read_only {
             return Err(BufferError::ReadOnly);
         }
         for (s, e) in self.user_changes_since(read_version)? {
             // Closed-interval overlap: touching a freshly typed range is a conflict too.
             if edit.start <= e && s <= edit.end {
-                return Err(BufferError::Conflict { lines: self.line_span(s, e) });
+                return Err(BufferError::Conflict {
+                    lines: self.line_span(s, e),
+                });
             }
         }
         self.apply_now(edit, Origin::Agent(agent.to_string()))
@@ -207,7 +263,11 @@ impl Buffer {
         let len = self.rope.len_chars();
         let a = self.rope.char_to_line(start.min(len)) + 1;
         let b = self.rope.char_to_line(end.min(len)) + 1;
-        if a == b { a.to_string() } else { format!("{a}-{b}") }
+        if a == b {
+            a.to_string()
+        } else {
+            format!("{a}-{b}")
+        }
     }
 }
 
@@ -221,7 +281,11 @@ fn map_pos(p: usize, e: &Edit, after_insert: bool) -> usize {
         p + new_len - (e.end - e.start)
     } else {
         // Inside the replaced range: snap to the edge.
-        if after_insert { e.start + new_len } else { e.start }
+        if after_insert {
+            e.start + new_len
+        } else {
+            e.start
+        }
     }
 }
 
@@ -234,16 +298,38 @@ fn rebase(incoming: &Edit, prior: &Edit) -> (Edit, bool) {
     // The prior edit ends at or before our start: we move by its length change.
     // This also orders two insertions at the same point by arrival.
     if prior.end <= incoming.start {
-        return (Edit { start: shift(incoming.start), end: shift(incoming.end), text: incoming.text.clone() }, false);
+        return (
+            Edit {
+                start: shift(incoming.start),
+                end: shift(incoming.end),
+                text: incoming.text.clone(),
+            },
+            false,
+        );
     }
     // We end at or before the prior edit starts: unaffected.
     if incoming.end <= prior.start {
         return (incoming.clone(), false);
     }
     // Overlap: keep whatever of our range survives, snapped to the prior edit's edges.
-    let start = if incoming.start < prior.start { incoming.start } else { prior.start + new_len };
-    let end = if incoming.end > prior.end { shift(incoming.end) } else { prior.start + new_len };
-    (Edit { start: start.min(end), end, text: incoming.text.clone() }, true)
+    let start = if incoming.start < prior.start {
+        incoming.start
+    } else {
+        prior.start + new_len
+    };
+    let end = if incoming.end > prior.end {
+        shift(incoming.end)
+    } else {
+        prior.start + new_len
+    };
+    (
+        Edit {
+            start: start.min(end),
+            end,
+            text: incoming.text.clone(),
+        },
+        true,
+    )
 }
 
 #[cfg(test)]
@@ -255,7 +341,8 @@ mod tests {
     fn edt_001_rebases_concurrent_insert() {
         let mut b = Buffer::new("hello world");
         // Agent inserts at the start (version 0 -> 1).
-        b.apply(0, Edit::insert(0, ">> "), Origin::Agent("a".into())).unwrap();
+        b.apply(0, Edit::insert(0, ">> "), Origin::Agent("a".into()))
+            .unwrap();
         // User typed "!" at the end while seeing version 0.
         let applied = b.apply(0, Edit::insert(11, "!"), Origin::User).unwrap();
         assert_eq!(b.text(), ">> hello world!");
@@ -274,12 +361,18 @@ mod tests {
     #[test]
     fn edt_001_rejects_future_and_stale_versions() {
         let mut b = Buffer::new("x").with_log_len(2);
-        assert!(matches!(b.apply(5, Edit::insert(0, "a"), Origin::User), Err(BufferError::FutureVersion { .. })));
+        assert!(matches!(
+            b.apply(5, Edit::insert(0, "a"), Origin::User),
+            Err(BufferError::FutureVersion { .. })
+        ));
         for _ in 0..4 {
             let v = b.version();
             b.apply(v, Edit::insert(0, "a"), Origin::User).unwrap();
         }
-        assert!(matches!(b.apply(0, Edit::insert(0, "a"), Origin::User), Err(BufferError::StaleVersion { .. })));
+        assert!(matches!(
+            b.apply(0, Edit::insert(0, "a"), Origin::User),
+            Err(BufferError::StaleVersion { .. })
+        ));
     }
 
     #[test]
@@ -287,15 +380,51 @@ mod tests {
         let mut b = Buffer::new("line one\nline two\nline three\n");
         let read = b.version();
         // User edits line two after the agent read the file.
-        b.apply(read, Edit { start: 9, end: 13, text: "LINE".into() }, Origin::User).unwrap();
+        b.apply(
+            read,
+            Edit {
+                start: 9,
+                end: 13,
+                text: "LINE".into(),
+            },
+            Origin::User,
+        )
+        .unwrap();
         // Agent tries to rewrite line two: conflict.
-        let err = b.apply_agent(read, Edit { start: 9, end: 17, text: "2".into() }, "s1").unwrap_err();
+        let err = b
+            .apply_agent(
+                read,
+                Edit {
+                    start: 9,
+                    end: 17,
+                    text: "2".into(),
+                },
+                "s1",
+            )
+            .unwrap_err();
         assert_eq!(err, BufferError::Conflict { lines: "2".into() });
         // Agent edit on line three is fine.
-        b.apply_agent(read, Edit { start: 18, end: 28, text: "3".into() }, "s1").unwrap();
+        b.apply_agent(
+            read,
+            Edit {
+                start: 18,
+                end: 28,
+                text: "3".into(),
+            },
+            "s1",
+        )
+        .unwrap();
         assert_eq!(b.text(), "line one\nLINE two\n3\n");
         // The rebasing path also reports conflicts for agent edits.
-        let err = b.apply(read, Edit { start: 10, end: 11, text: "x".into() }, Origin::Agent("s1".into()));
+        let err = b.apply(
+            read,
+            Edit {
+                start: 10,
+                end: 11,
+                text: "x".into(),
+            },
+            Origin::Agent("s1".into()),
+        );
         assert!(matches!(err, Err(BufferError::Conflict { .. })));
     }
 
@@ -303,13 +432,35 @@ mod tests {
     fn edt_002_agent_edits_never_conflict_with_agent_edits() {
         let mut b = Buffer::new("abc");
         let read = b.version();
-        b.apply_agent(read, Edit { start: 0, end: 1, text: "A".into() }, "s1").unwrap();
-        b.apply_agent(read, Edit { start: 0, end: 1, text: "Z".into() }, "s1").unwrap();
+        b.apply_agent(
+            read,
+            Edit {
+                start: 0,
+                end: 1,
+                text: "A".into(),
+            },
+            "s1",
+        )
+        .unwrap();
+        b.apply_agent(
+            read,
+            Edit {
+                start: 0,
+                end: 1,
+                text: "Z".into(),
+            },
+            "s1",
+        )
+        .unwrap();
         assert_eq!(b.text(), "Zbc");
     }
 
     fn arb_edit(len: usize) -> impl Strategy<Value = Edit> {
-        (0..=len, 0..=len, "[a-z\n]{0,4}").prop_map(|(a, b, t)| Edit { start: a.min(b), end: a.max(b), text: t })
+        (0..=len, 0..=len, "[a-z\n]{0,4}").prop_map(|(a, b, t)| Edit {
+            start: a.min(b),
+            end: a.max(b),
+            text: t,
+        })
     }
 
     proptest! {
@@ -318,7 +469,7 @@ mod tests {
         fn edt_001_disjoint_edits_converge(text in "[a-z\n]{4,40}", split in 1usize..1000, t1 in "[A-Z]{0,4}", t2 in "[A-Z]{0,4}", w1 in 0usize..3, w2 in 0usize..3) {
             let len = text.chars().count();
             let mid = 1 + split % (len - 1);
-            let e1 = Edit { start: 0.max(mid.saturating_sub(1 + w1)), end: mid.saturating_sub(1), text: t1 };
+            let e1 = Edit { start: mid.saturating_sub(1 + w1), end: mid.saturating_sub(1), text: t1 };
             let e2 = Edit { start: mid, end: (mid + w2).min(len), text: t2 };
 
             let mut a = Buffer::new(&text);

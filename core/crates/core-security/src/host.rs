@@ -17,8 +17,14 @@ pub enum HostPreset {
     NoMicrosoft,
 }
 
-pub const NO_GITHUB_HOSTS: &[&str] =
-    &["github.com", "api.github.com", "raw.githubusercontent.com", "objects.githubusercontent.com", "codeload.github.com", "ghcr.io"];
+pub const NO_GITHUB_HOSTS: &[&str] = &[
+    "github.com",
+    "api.github.com",
+    "raw.githubusercontent.com",
+    "objects.githubusercontent.com",
+    "codeload.github.com",
+    "ghcr.io",
+];
 
 pub const NO_MICROSOFT_EXTRA_HOSTS: &[&str] = &[
     "registry.npmjs.org",
@@ -36,7 +42,11 @@ impl HostPreset {
     pub fn hosts(self) -> Vec<&'static str> {
         match self {
             HostPreset::NoGitHub => NO_GITHUB_HOSTS.to_vec(),
-            HostPreset::NoMicrosoft => NO_GITHUB_HOSTS.iter().chain(NO_MICROSOFT_EXTRA_HOSTS).copied().collect(),
+            HostPreset::NoMicrosoft => NO_GITHUB_HOSTS
+                .iter()
+                .chain(NO_MICROSOFT_EXTRA_HOSTS)
+                .copied()
+                .collect(),
         }
     }
 
@@ -82,11 +92,15 @@ pub enum HostPolicyError {
 
 impl HostPolicy {
     pub fn from_preset(preset: HostPreset) -> Self {
-        Self { blocked: preset.hosts().into_iter().map(String::from).collect() }
+        Self {
+            blocked: preset.hosts().into_iter().map(String::from).collect(),
+        }
     }
 
     pub fn allow_all() -> Self {
-        Self { blocked: Vec::new() }
+        Self {
+            blocked: Vec::new(),
+        }
     }
 
     fn matching_rule(&self, host: &str) -> Option<&str> {
@@ -107,9 +121,14 @@ impl HostPolicy {
         if parsed.scheme() != "https" && parsed.scheme() != "http" {
             return Err(HostPolicyError::Scheme(parsed.scheme().to_string()));
         }
-        let host = parsed.host_str().ok_or_else(|| HostPolicyError::InvalidUrl("missing host".into()))?;
+        let host = parsed
+            .host_str()
+            .ok_or_else(|| HostPolicyError::InvalidUrl("missing host".into()))?;
         if let Some(rule) = self.matching_rule(host) {
-            return Err(HostPolicyError::Blocked { host: host.to_string(), rule: rule.to_string() });
+            return Err(HostPolicyError::Blocked {
+                host: host.to_string(),
+                rule: rule.to_string(),
+            });
         }
         Ok(parsed)
     }
@@ -132,12 +151,21 @@ mod tests {
             "https://gist.github.com/x",
             "https://GITHUB.COM./x",
         ] {
-            assert!(matches!(p.check_url(url), Err(HostPolicyError::Blocked { .. })), "{url} should be blocked");
+            assert!(
+                matches!(p.check_url(url), Err(HostPolicyError::Blocked { .. })),
+                "{url} should be blocked"
+            );
         }
         assert!(p.check_url("https://codeberg.org/forgejo/forgejo").is_ok());
         assert!(p.check_url("https://notgithub.com/").is_ok());
-        assert!(matches!(p.check_url("file:///etc/passwd"), Err(HostPolicyError::Scheme(_))));
-        assert!(matches!(p.check_url("javascript:alert(1)"), Err(HostPolicyError::Scheme(_))));
+        assert!(matches!(
+            p.check_url("file:///etc/passwd"),
+            Err(HostPolicyError::Scheme(_))
+        ));
+        assert!(matches!(
+            p.check_url("javascript:alert(1)"),
+            Err(HostPolicyError::Scheme(_))
+        ));
     }
 
     #[test]
@@ -145,6 +173,11 @@ mod tests {
         let p = HostPolicy::from_preset(HostPreset::NoMicrosoft);
         assert!(p.is_blocked_host("registry.npmjs.org"));
         assert!(p.is_blocked_host("github.com"));
-        assert!(HostPreset::NoMicrosoft.consequences().iter().any(|c| c.contains("npm")));
+        assert!(
+            HostPreset::NoMicrosoft
+                .consequences()
+                .iter()
+                .any(|c| c.contains("npm"))
+        );
     }
 }

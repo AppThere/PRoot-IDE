@@ -6,7 +6,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub fn now_ms() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -15,17 +18,29 @@ pub enum ContentBlock {
     #[serde(rename = "text")]
     Text {
         text: String,
-        #[serde(rename = "textSignature", default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            rename = "textSignature",
+            default,
+            skip_serializing_if = "Option::is_none"
+        )]
         text_signature: Option<String>,
     },
     #[serde(rename = "thinking")]
     Thinking {
         thinking: String,
-        #[serde(rename = "thinkingSignature", default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            rename = "thinkingSignature",
+            default,
+            skip_serializing_if = "Option::is_none"
+        )]
         thinking_signature: Option<String>,
     },
     #[serde(rename = "toolCall")]
-    ToolCall { id: String, name: String, arguments: Value },
+    ToolCall {
+        id: String,
+        name: String,
+        arguments: Value,
+    },
     #[serde(rename = "image")]
     Image {
         data: String,
@@ -36,7 +51,10 @@ pub enum ContentBlock {
 
 impl ContentBlock {
     pub fn text(s: impl Into<String>) -> Self {
-        ContentBlock::Text { text: s.into(), text_signature: None }
+        ContentBlock::Text {
+            text: s.into(),
+            text_signature: None,
+        }
     }
 }
 
@@ -148,7 +166,11 @@ pub struct AssistantMessage {
     #[serde(rename = "stopReason", default)]
     pub stop_reason: StopReason,
     pub timestamp: i64,
-    #[serde(rename = "errorMessage", default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "errorMessage",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub error_message: Option<String>,
 }
 
@@ -161,7 +183,15 @@ impl AssistantMessage {
         self.content
             .iter()
             .filter_map(|b| match b {
-                ContentBlock::ToolCall { id, name, arguments } => Some(ToolCall { id: id.clone(), name: name.clone(), arguments: arguments.clone() }),
+                ContentBlock::ToolCall {
+                    id,
+                    name,
+                    arguments,
+                } => Some(ToolCall {
+                    id: id.clone(),
+                    name: name.clone(),
+                    arguments: arguments.clone(),
+                }),
                 _ => None,
             })
             .collect()
@@ -195,7 +225,10 @@ pub enum Message {
 
 impl Message {
     pub fn user(text: impl Into<String>) -> Self {
-        Message::User(UserMessage { content: UserContent::Text(text.into()), timestamp: now_ms() })
+        Message::User(UserMessage {
+            content: UserContent::Text(text.into()),
+            timestamp: now_ms(),
+        })
     }
 
     pub fn tool_result(call: &ToolCall, text: impl Into<String>, is_error: bool) -> Self {

@@ -43,7 +43,13 @@ pub struct BoundedOutput {
 
 impl BoundedOutput {
     pub fn new(head_cap: usize, tail_cap: usize) -> Self {
-        Self { head: Vec::new(), tail: Default::default(), head_cap, tail_cap, total: 0 }
+        Self {
+            head: Vec::new(),
+            tail: Default::default(),
+            head_cap,
+            tail_cap,
+            total: 0,
+        }
     }
 
     pub fn push(&mut self, mut data: &[u8]) {
@@ -164,10 +170,21 @@ async fn pump(mut r: impl AsyncRead + Unpin, job: Arc<Job>) {
 
 impl JobRunner {
     pub fn new(shell: ShellKind) -> Self {
-        Self { jobs: Default::default(), next: Default::default(), shell, head_bytes: DEFAULT_HEAD_BYTES, tail_bytes: DEFAULT_TAIL_BYTES }
+        Self {
+            jobs: Default::default(),
+            next: Default::default(),
+            shell,
+            head_bytes: DEFAULT_HEAD_BYTES,
+            tail_bytes: DEFAULT_TAIL_BYTES,
+        }
     }
 
-    pub fn start(&self, command: &str, cwd: impl Into<PathBuf>, opts: StartOptions) -> Result<String, JobError> {
+    pub fn start(
+        &self,
+        command: &str,
+        cwd: impl Into<PathBuf>,
+        opts: StartOptions,
+    ) -> Result<String, JobError> {
         let cwd = cwd.into();
         let mut full = command.to_string();
         if opts.low_priority && cfg!(unix) && !cfg!(target_os = "android") {
@@ -175,7 +192,12 @@ impl JobRunner {
             full = format!("{full} -c {}", shell_quote(command));
         }
         let mut cmd = Command::new(self.shell.program());
-        cmd.args(self.shell.args(&full)).current_dir(&cwd).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+        cmd.args(self.shell.args(&full))
+            .current_dir(&cwd)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
         for (k, v) in &opts.env {
             cmd.env(k, v);
         }
@@ -231,7 +253,12 @@ impl JobRunner {
     }
 
     fn get(&self, id: &str) -> Result<Arc<Job>, JobError> {
-        self.jobs.lock().unwrap().get(id).cloned().ok_or_else(|| JobError::NotFound(id.into()))
+        self.jobs
+            .lock()
+            .unwrap()
+            .get(id)
+            .cloned()
+            .ok_or_else(|| JobError::NotFound(id.into()))
     }
 
     pub fn poll(&self, id: &str) -> Result<JobSnapshot, JobError> {
@@ -239,7 +266,16 @@ impl JobRunner {
         let (state, exit_code) = *j.state.lock().unwrap();
         let end = j.finished.lock().unwrap().unwrap_or_else(Instant::now);
         let out = j.output.lock().unwrap();
-        Ok(JobSnapshot { id: id.into(), command: j.command.clone(), cwd: j.cwd.clone(), state, exit_code, elapsed_ms: (end - j.started).as_millis() as u64, output: out.render(), total_bytes: out.total_bytes() })
+        Ok(JobSnapshot {
+            id: id.into(),
+            command: j.command.clone(),
+            cwd: j.cwd.clone(),
+            state,
+            exit_code,
+            elapsed_ms: (end - j.started).as_millis() as u64,
+            output: out.render(),
+            total_bytes: out.total_bytes(),
+        })
     }
 
     /// Stream: new output since `offset`, and the next offset.
@@ -285,11 +321,15 @@ impl JobRunner {
 fn kill_tree(pid: Option<u32>) {
     #[cfg(unix)]
     if let Some(pid) = pid {
-        let _ = std::process::Command::new("kill").args(["-TERM", &format!("-{pid}")]).status();
+        let _ = std::process::Command::new("kill")
+            .args(["-TERM", &format!("-{pid}")])
+            .status();
     }
     #[cfg(windows)]
     if let Some(pid) = pid {
-        let _ = std::process::Command::new("taskkill").args(["/T", "/F", "/PID", &pid.to_string()]).status();
+        let _ = std::process::Command::new("taskkill")
+            .args(["/T", "/F", "/PID", &pid.to_string()])
+            .status();
     }
     #[cfg(not(any(unix, windows)))]
     let _ = pid;
@@ -323,7 +363,13 @@ mod tests {
     #[tokio::test]
     async fn agt_007_start_poll_wait_kill() {
         let r = JobRunner::new(ShellKind::Posix);
-        let id = r.start("echo one; sleep 0.2; echo two; exit 3", ".", StartOptions::default()).unwrap();
+        let id = r
+            .start(
+                "echo one; sleep 0.2; echo two; exit 3",
+                ".",
+                StartOptions::default(),
+            )
+            .unwrap();
         let s = r.poll(&id).unwrap();
         assert_eq!(s.state, JobState::Running);
         let s = r.wait(&id, Some(Duration::from_secs(10))).await.unwrap();
@@ -331,7 +377,16 @@ mod tests {
         assert_eq!(s.exit_code, Some(3));
         assert_eq!(s.output, "one\ntwo\n");
 
-        let id = r.start("sleep 30", ".", StartOptions { low_priority: true, ..Default::default() }).unwrap();
+        let id = r
+            .start(
+                "sleep 30",
+                ".",
+                StartOptions {
+                    low_priority: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
         let s = r.wait(&id, Some(Duration::from_millis(100))).await.unwrap();
         assert_eq!(s.state, JobState::Running);
         r.kill(&id).unwrap();
@@ -346,7 +401,13 @@ mod tests {
         let mut r = JobRunner::new(ShellKind::Posix);
         r.head_bytes = 100;
         r.tail_bytes = 100;
-        let id = r.start("i=0; while [ $i -lt 2000 ]; do echo line$i; i=$((i+1)); done", ".", StartOptions::default()).unwrap();
+        let id = r
+            .start(
+                "i=0; while [ $i -lt 2000 ]; do echo line$i; i=$((i+1)); done",
+                ".",
+                StartOptions::default(),
+            )
+            .unwrap();
         let s = r.wait(&id, Some(Duration::from_secs(20))).await.unwrap();
         assert!(s.total_bytes > 10_000);
         assert!(s.output.len() < 300);

@@ -46,25 +46,50 @@ pub mod codes {
 
 impl RpcError {
     pub fn new(code: i64, message: impl Into<String>) -> Self {
-        Self { code, message: message.into(), data: None }
+        Self {
+            code,
+            message: message.into(),
+            data: None,
+        }
     }
 }
 
 impl Message {
     pub fn request(id: impl Into<Value>, method: &str, params: impl Serialize) -> Self {
-        Self { jsonrpc: JSONRPC.into(), id: Some(id.into()), method: Some(method.into()), params: Some(serde_json::to_value(params).unwrap_or(Value::Null)), ..Default::default() }
+        Self {
+            jsonrpc: JSONRPC.into(),
+            id: Some(id.into()),
+            method: Some(method.into()),
+            params: Some(serde_json::to_value(params).unwrap_or(Value::Null)),
+            ..Default::default()
+        }
     }
 
     pub fn notification(method: &str, params: impl Serialize) -> Self {
-        Self { jsonrpc: JSONRPC.into(), method: Some(method.into()), params: Some(serde_json::to_value(params).unwrap_or(Value::Null)), ..Default::default() }
+        Self {
+            jsonrpc: JSONRPC.into(),
+            method: Some(method.into()),
+            params: Some(serde_json::to_value(params).unwrap_or(Value::Null)),
+            ..Default::default()
+        }
     }
 
     pub fn response(id: Value, result: impl Serialize) -> Self {
-        Self { jsonrpc: JSONRPC.into(), id: Some(id), result: Some(serde_json::to_value(result).unwrap_or(Value::Null)), ..Default::default() }
+        Self {
+            jsonrpc: JSONRPC.into(),
+            id: Some(id),
+            result: Some(serde_json::to_value(result).unwrap_or(Value::Null)),
+            ..Default::default()
+        }
     }
 
     pub fn error_response(id: Option<Value>, error: RpcError) -> Self {
-        Self { jsonrpc: JSONRPC.into(), id: Some(id.unwrap_or(Value::Null)), error: Some(error), ..Default::default() }
+        Self {
+            jsonrpc: JSONRPC.into(),
+            id: Some(id.unwrap_or(Value::Null)),
+            error: Some(error),
+            ..Default::default()
+        }
     }
 
     pub fn is_request(&self) -> bool {
@@ -83,16 +108,25 @@ impl Message {
     }
 
     pub fn from_line(line: &str) -> Result<Self, RpcError> {
-        let m: Message = serde_json::from_str(line.trim_end_matches(['\r', '\n'])).map_err(|e| RpcError::new(codes::PARSE_ERROR, e.to_string()))?;
+        let m: Message = serde_json::from_str(line.trim_end_matches(['\r', '\n']))
+            .map_err(|e| RpcError::new(codes::PARSE_ERROR, e.to_string()))?;
         if m.jsonrpc != JSONRPC {
-            return Err(RpcError::new(codes::INVALID_REQUEST, "jsonrpc must be \"2.0\""));
+            return Err(RpcError::new(
+                codes::INVALID_REQUEST,
+                "jsonrpc must be \"2.0\"",
+            ));
         }
         Ok(m)
     }
 
     /// Decode typed params, mapping failures to `INVALID_PARAMS`.
     pub fn params_as<T: serde::de::DeserializeOwned>(&self) -> Result<T, RpcError> {
-        serde_json::from_value(self.params.clone().unwrap_or(Value::Object(Default::default()))).map_err(|e| RpcError::new(codes::INVALID_PARAMS, e.to_string()))
+        serde_json::from_value(
+            self.params
+                .clone()
+                .unwrap_or(Value::Object(Default::default())),
+        )
+        .map_err(|e| RpcError::new(codes::INVALID_PARAMS, e.to_string()))
     }
 }
 
@@ -103,7 +137,14 @@ mod tests {
 
     #[test]
     fn arc_010_request_round_trip() {
-        let m = Message::request(1, methods::SESSION_PROMPT, SessionTextParams { session_id: "s".into(), text: "multi\nline".into() });
+        let m = Message::request(
+            1,
+            methods::SESSION_PROMPT,
+            SessionTextParams {
+                session_id: "s".into(),
+                text: "multi\nline".into(),
+            },
+        );
         let line = m.to_line();
         assert_eq!(line.matches('\n').count(), 1);
         let back = Message::from_line(&line).unwrap();
@@ -115,6 +156,9 @@ mod tests {
     #[test]
     fn arc_010_rejects_wrong_version() {
         assert!(Message::from_line(r#"{"jsonrpc":"1.0","method":"x"}"#).is_err());
-        assert_eq!(Message::from_line("{nope").unwrap_err().code, codes::PARSE_ERROR);
+        assert_eq!(
+            Message::from_line("{nope").unwrap_err().code,
+            codes::PARSE_ERROR
+        );
     }
 }

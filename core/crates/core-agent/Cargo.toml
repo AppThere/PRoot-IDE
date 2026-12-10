@@ -1,0 +1,37 @@
+[package]
+name = "core-agent"
+description = "Pi-derived agent loop: tools, sessions, compaction, permissions and budgets (section 3)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+core-ai.workspace = true
+core-a2ui.workspace = true
+core-ide.workspace = true
+core-protocol.workspace = true
+core-sched.workspace = true
+core-security.workspace = true
+core-skills.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+anyhow.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+futures.workspace = true
+async-trait.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+regex.workspace = true
+ignore.workspace = true
+globset = "0.4"
+
+[dev-dependencies]
+tempfile.workspace = true

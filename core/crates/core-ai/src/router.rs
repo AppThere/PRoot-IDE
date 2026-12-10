@@ -24,7 +24,13 @@ pub enum Role {
 }
 
 impl Role {
-    pub const ALL: [Role; 5] = [Role::Planner, Role::Coder, Role::Fast, Role::Fim, Role::Embed];
+    pub const ALL: [Role; 5] = [
+        Role::Planner,
+        Role::Coder,
+        Role::Fast,
+        Role::Fim,
+        Role::Embed,
+    ];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -88,18 +94,35 @@ impl Router {
     pub fn candidates(&self, role: Role) -> Vec<Selected> {
         self.chain(role)
             .iter()
-            .filter_map(|m| self.providers.get(&m.provider).map(|p| Selected { provider: p.clone(), model: m.clone() }))
+            .filter_map(|m| {
+                self.providers.get(&m.provider).map(|p| Selected {
+                    provider: p.clone(),
+                    model: m.clone(),
+                })
+            })
             .filter(|s| !(self.local_only && s.provider.kind().is_cloud()))
             .collect()
     }
 
     /// Start a streamed request for `role`, falling back down the chain on
     /// transient or connection errors. The request's `model` is filled in.
-    pub async fn stream(&self, role: Role, request: ChatRequest, cancel: CancellationToken) -> Result<(EventStream, Selected), ProviderError> {
+    pub async fn stream(
+        &self,
+        role: Role,
+        request: ChatRequest,
+        cancel: CancellationToken,
+    ) -> Result<(EventStream, Selected), ProviderError> {
         let candidates = self.candidates(role);
         if candidates.is_empty() {
-            let why = if self.local_only && !self.chain(role).is_empty() { " (local-only project; cloud providers refused)" } else { "" };
-            return Err(ProviderError::NoProvider(format!("role {}{why}", role.as_str())));
+            let why = if self.local_only && !self.chain(role).is_empty() {
+                " (local-only project; cloud providers refused)"
+            } else {
+                ""
+            };
+            return Err(ProviderError::NoProvider(format!(
+                "role {}{why}",
+                role.as_str()
+            )));
         }
         let mut last_err = None;
         for sel in candidates {
@@ -111,7 +134,11 @@ impl Router {
             if sel.provider.kind().is_cloud() {
                 let (r, findings) = redact_request(req);
                 if !findings.is_empty() {
-                    tracing::info!(provider = sel.provider.id(), ?findings, "redacted secrets before cloud request (SEC-021)");
+                    tracing::info!(
+                        provider = sel.provider.id(),
+                        ?findings,
+                        "redacted secrets before cloud request (SEC-021)"
+                    );
                 }
                 req = r;
             }
@@ -121,11 +148,17 @@ impl Router {
             }
             match sel.provider.stream(req, cancel.clone()).await {
                 Ok(s) => {
-                    let s = if prompt_style { prompt_tools::adapt_stream(s) } else { s };
+                    let s = if prompt_style {
+                        prompt_tools::adapt_stream(s)
+                    } else {
+                        s
+                    };
                     return Ok((s, sel));
                 }
                 Err(ProviderError::Cancelled) => return Err(ProviderError::Cancelled),
-                Err(e) if e.is_transient() || matches!(e, ProviderError::Http { status: 404, .. }) => {
+                Err(e)
+                    if e.is_transient() || matches!(e, ProviderError::Http { status: 404, .. }) =>
+                {
                     tracing::warn!(provider = sel.provider.id(), model = %sel.model.model, error = %e, "falling back to next model");
                     last_err = Some(e);
                 }
@@ -143,36 +176,81 @@ mod tests {
     use crate::scripted::ScriptedProvider;
 
     fn mref(p: &str) -> ModelRef {
-        ModelRef { provider: p.into(), model: format!("{p}-model"), tool_style: ToolStyle::Native, context_window: None }
+        ModelRef {
+            provider: p.into(),
+            model: format!("{p}-model"),
+            tool_style: ToolStyle::Native,
+            context_window: None,
+        }
     }
 
     #[tokio::test]
     async fn prv_004_falls_back_down_the_chain() {
         let mut r = Router::new();
-        r.add_provider(Arc::new(ScriptedProvider::failing("cluster", ProviderKind::Local, ProviderError::Network("node dropped".into()))));
-        r.add_provider(Arc::new(ScriptedProvider::text("lan", ProviderKind::Lan, "from lan")));
-        r.add_provider(Arc::new(ScriptedProvider::text("cloud", ProviderKind::Cloud, "from cloud")));
-        r.set_chain(Role::Coder, vec![mref("cluster"), mref("lan"), mref("cloud")]);
+        r.add_provider(Arc::new(ScriptedProvider::failing(
+            "cluster",
+            ProviderKind::Local,
+            ProviderError::Network("node dropped".into()),
+        )));
+        r.add_provider(Arc::new(ScriptedProvider::text(
+            "lan",
+            ProviderKind::Lan,
+            "from lan",
+        )));
+        r.add_provider(Arc::new(ScriptedProvider::text(
+            "cloud",
+            ProviderKind::Cloud,
+            "from cloud",
+        )));
+        r.set_chain(
+            Role::Coder,
+            vec![mref("cluster"), mref("lan"), mref("cloud")],
+        );
         let cancel = CancellationToken::new();
-        let (s, sel) = r.stream(Role::Coder, ChatRequest::default(), cancel.clone()).await.unwrap();
+        let (s, sel) = r
+            .stream(Role::Coder, ChatRequest::default(), cancel.clone())
+            .await
+            .unwrap();
         assert_eq!(sel.provider.id(), "lan");
-        let msg = collect(sel.provider.as_ref(), &sel.model.model, s, &mut (), &cancel).await.unwrap();
+        let msg = collect(sel.provider.as_ref(), &sel.model.model, s, &mut (), &cancel)
+            .await
+            .unwrap();
         assert_eq!(msg.text(), "from lan");
     }
 
     #[tokio::test]
     async fn prv_005_local_only_refuses_cloud_even_as_fallback() {
         let mut r = Router::new();
-        r.add_provider(Arc::new(ScriptedProvider::failing("lan", ProviderKind::Lan, ProviderError::Network("down".into()))));
-        r.add_provider(Arc::new(ScriptedProvider::text("cloud", ProviderKind::Cloud, "nope")));
+        r.add_provider(Arc::new(ScriptedProvider::failing(
+            "lan",
+            ProviderKind::Lan,
+            ProviderError::Network("down".into()),
+        )));
+        r.add_provider(Arc::new(ScriptedProvider::text(
+            "cloud",
+            ProviderKind::Cloud,
+            "nope",
+        )));
         r.set_chain(Role::Coder, vec![mref("lan"), mref("cloud")]);
         r.local_only = true;
         assert_eq!(r.candidates(Role::Coder).len(), 1);
-        let err = r.stream(Role::Coder, ChatRequest::default(), CancellationToken::new()).await.err().unwrap();
+        let err = r
+            .stream(
+                Role::Coder,
+                ChatRequest::default(),
+                CancellationToken::new(),
+            )
+            .await
+            .err()
+            .unwrap();
         assert!(matches!(err, ProviderError::Network(_)));
 
         r.set_chain(Role::Fast, vec![mref("cloud")]);
-        let err = r.stream(Role::Fast, ChatRequest::default(), CancellationToken::new()).await.err().unwrap();
+        let err = r
+            .stream(Role::Fast, ChatRequest::default(), CancellationToken::new())
+            .await
+            .err()
+            .unwrap();
         assert!(err.to_string().contains("local-only"));
     }
 }

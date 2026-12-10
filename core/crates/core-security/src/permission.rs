@@ -58,7 +58,12 @@ pub struct PolicyContext {
 
 impl PolicyContext {
     pub fn new(workspace: impl Into<PathBuf>) -> Self {
-        Self { workspace: workspace.into(), untrusted_in_turn: false, cloud_provider_active: false, background_lane: false }
+        Self {
+            workspace: workspace.into(),
+            untrusted_in_turn: false,
+            cloud_provider_active: false,
+            background_lane: false,
+        }
     }
 }
 
@@ -97,7 +102,10 @@ impl PermissionPolicy {
         Self {
             mode,
             always_allowed: HashSet::new(),
-            sandbox_network_allow: DEFAULT_SANDBOX_HOSTS.iter().map(|s| s.to_string()).collect(),
+            sandbox_network_allow: DEFAULT_SANDBOX_HOSTS
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
             host_policy: HostPolicy::default(),
         }
     }
@@ -110,7 +118,10 @@ impl PermissionPolicy {
     pub fn decide(&self, action: &Action, ctx: &PolicyContext) -> Decision {
         match action {
             Action::ReadFile { path } => {
-                if is_sensitive_path(path) && ctx.cloud_provider_active && self.mode != PermissionMode::Unrestricted {
+                if is_sensitive_path(path)
+                    && ctx.cloud_provider_active
+                    && self.mode != PermissionMode::Unrestricted
+                {
                     Decision::Ask
                 } else {
                     Decision::Allow
@@ -174,10 +185,10 @@ impl PermissionPolicy {
                 }
             }
             PermissionMode::SandboxedAuto => {
-                if class.destructive || class.publishes {
+                // SEC-020: network commands after untrusted content need approval.
+                if class.destructive || class.publishes || (ctx.untrusted_in_turn && class.network)
+                {
                     Decision::Ask
-                } else if ctx.untrusted_in_turn && class.network {
-                    Decision::Ask // SEC-020
                 } else {
                     Decision::Allow
                 }
@@ -193,7 +204,10 @@ impl PermissionPolicy {
             PermissionMode::ReadOnly => Decision::Deny,
             PermissionMode::Ask => Decision::Ask,
             PermissionMode::SandboxedAuto => {
-                let listed = self.sandbox_network_allow.iter().any(|h| h.eq_ignore_ascii_case(host));
+                let listed = self
+                    .sandbox_network_allow
+                    .iter()
+                    .any(|h| h.eq_ignore_ascii_case(host));
                 if !listed {
                     Decision::Deny
                 } else if ctx.untrusted_in_turn {
@@ -231,13 +245,21 @@ pub fn normalize_path(path: &Path) -> PathBuf {
 /// Whether `path` (absolute, or relative to `root`) lies inside `root`.
 pub fn is_inside(root: &Path, path: &Path) -> bool {
     let root = normalize_path(root);
-    let full = if path.is_absolute() { normalize_path(path) } else { normalize_path(&root.join(path)) };
+    let full = if path.is_absolute() {
+        normalize_path(path)
+    } else {
+        normalize_path(&root.join(path))
+    };
     full.starts_with(&root)
 }
 
 /// Files whose contents are secrets (`SEC-022`).
 pub fn is_sensitive_path(path: &Path) -> bool {
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_ascii_lowercase();
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
     let full = path.to_string_lossy().to_ascii_lowercase();
     name == ".env"
         || name.starts_with(".env.")
@@ -275,29 +297,81 @@ mod tests {
     #[test]
     fn read_only_mode_table() {
         let p = PermissionPolicy::new(PermissionMode::ReadOnly);
-        assert_eq!(p.decide(&Action::WriteFile { path: "/work/proj/a".into() }, &ctx()), Decision::Deny);
+        assert_eq!(
+            p.decide(
+                &Action::WriteFile {
+                    path: "/work/proj/a".into()
+                },
+                &ctx()
+            ),
+            Decision::Deny
+        );
         assert_eq!(p.decide(&exec("ls -la"), &ctx()), Decision::Allow);
         assert_eq!(p.decide(&exec("touch x"), &ctx()), Decision::Deny);
-        assert_eq!(p.decide(&Action::Network { host: "example.com".into() }, &ctx()), Decision::Deny);
+        assert_eq!(
+            p.decide(
+                &Action::Network {
+                    host: "example.com".into()
+                },
+                &ctx()
+            ),
+            Decision::Deny
+        );
     }
 
     #[test]
     fn ask_mode_table() {
         let mut p = PermissionPolicy::new(PermissionMode::Ask);
-        assert_eq!(p.decide(&Action::WriteFile { path: "src/lib.rs".into() }, &ctx()), Decision::Allow);
-        assert_eq!(p.decide(&Action::WriteFile { path: "/etc/passwd".into() }, &ctx()), Decision::Ask);
-        assert_eq!(p.decide(&Action::WriteFile { path: "../other/x".into() }, &ctx()), Decision::Ask);
+        assert_eq!(
+            p.decide(
+                &Action::WriteFile {
+                    path: "src/lib.rs".into()
+                },
+                &ctx()
+            ),
+            Decision::Allow
+        );
+        assert_eq!(
+            p.decide(
+                &Action::WriteFile {
+                    path: "/etc/passwd".into()
+                },
+                &ctx()
+            ),
+            Decision::Ask
+        );
+        assert_eq!(
+            p.decide(
+                &Action::WriteFile {
+                    path: "../other/x".into()
+                },
+                &ctx()
+            ),
+            Decision::Ask
+        );
         assert_eq!(p.decide(&exec("cargo test"), &ctx()), Decision::Ask);
         p.always_allow("cargo   test");
         assert_eq!(p.decide(&exec("cargo test"), &ctx()), Decision::Allow);
-        assert_eq!(p.decide(&Action::Network { host: "example.com".into() }, &ctx()), Decision::Ask);
+        assert_eq!(
+            p.decide(
+                &Action::Network {
+                    host: "example.com".into()
+                },
+                &ctx()
+            ),
+            Decision::Ask
+        );
     }
 
     #[test]
     fn agt_021_destructive_always_asks_outside_unrestricted() {
         let mut p = PermissionPolicy::new(PermissionMode::Ask);
         p.always_allow("rm -rf build");
-        assert_eq!(p.decide(&exec("rm -rf build"), &ctx()), Decision::Ask, "always-allow must not cover destructive commands");
+        assert_eq!(
+            p.decide(&exec("rm -rf build"), &ctx()),
+            Decision::Ask,
+            "always-allow must not cover destructive commands"
+        );
         let p = PermissionPolicy::new(PermissionMode::SandboxedAuto);
         assert_eq!(p.decide(&exec("git reset --hard"), &ctx()), Decision::Ask);
         let p = PermissionPolicy::new(PermissionMode::Unrestricted);
@@ -308,9 +382,33 @@ mod tests {
     fn sandboxed_auto_table() {
         let p = PermissionPolicy::new(PermissionMode::SandboxedAuto);
         assert_eq!(p.decide(&exec("cargo build"), &ctx()), Decision::Allow);
-        assert_eq!(p.decide(&Action::WriteFile { path: "/tmp/outside".into() }, &ctx()), Decision::Deny);
-        assert_eq!(p.decide(&Action::Network { host: "registry.npmjs.org".into() }, &ctx()), Decision::Allow);
-        assert_eq!(p.decide(&Action::Network { host: "evil.example".into() }, &ctx()), Decision::Deny);
+        assert_eq!(
+            p.decide(
+                &Action::WriteFile {
+                    path: "/tmp/outside".into()
+                },
+                &ctx()
+            ),
+            Decision::Deny
+        );
+        assert_eq!(
+            p.decide(
+                &Action::Network {
+                    host: "registry.npmjs.org".into()
+                },
+                &ctx()
+            ),
+            Decision::Allow
+        );
+        assert_eq!(
+            p.decide(
+                &Action::Network {
+                    host: "evil.example".into()
+                },
+                &ctx()
+            ),
+            Decision::Deny
+        );
     }
 
     #[test]
@@ -319,36 +417,84 @@ mod tests {
         let mut c = ctx();
         c.untrusted_in_turn = true;
         assert_eq!(p.decide(&exec("curl https://x.example"), &c), Decision::Ask);
-        assert_eq!(p.decide(&Action::Network { host: "registry.npmjs.org".into() }, &c), Decision::Ask);
+        assert_eq!(
+            p.decide(
+                &Action::Network {
+                    host: "registry.npmjs.org".into()
+                },
+                &c
+            ),
+            Decision::Ask
+        );
         assert_eq!(p.decide(&exec("cargo build"), &c), Decision::Allow);
     }
 
     #[test]
     fn frg_005_push_always_asks_and_tok_011_background_lanes_never_push() {
-        for mode in [PermissionMode::Ask, PermissionMode::SandboxedAuto, PermissionMode::Unrestricted] {
-            assert_eq!(PermissionPolicy::new(mode).decide(&exec("git push origin x"), &ctx()), Decision::Ask);
+        for mode in [
+            PermissionMode::Ask,
+            PermissionMode::SandboxedAuto,
+            PermissionMode::Unrestricted,
+        ] {
+            assert_eq!(
+                PermissionPolicy::new(mode).decide(&exec("git push origin x"), &ctx()),
+                Decision::Ask
+            );
         }
         let mut c = ctx();
         c.background_lane = true;
-        assert_eq!(PermissionPolicy::new(PermissionMode::Unrestricted).decide(&exec("git push"), &c), Decision::Deny);
+        assert_eq!(
+            PermissionPolicy::new(PermissionMode::Unrestricted).decide(&exec("git push"), &c),
+            Decision::Deny
+        );
     }
 
     #[test]
     fn sec_022_sensitive_reads_ask_with_cloud_provider() {
         let p = PermissionPolicy::new(PermissionMode::Ask);
         let mut c = ctx();
-        let env = Action::ReadFile { path: "/work/proj/.env".into() };
+        let env = Action::ReadFile {
+            path: "/work/proj/.env".into(),
+        };
         assert_eq!(p.decide(&env, &c), Decision::Allow);
         c.cloud_provider_active = true;
         assert_eq!(p.decide(&env, &c), Decision::Ask);
-        assert_eq!(p.decide(&Action::ReadFile { path: "/work/proj/src/main.rs".into() }, &c), Decision::Allow);
-        assert_eq!(p.decide(&Action::ReadFile { path: "/home/u/.ssh/id_ed25519".into() }, &c), Decision::Ask);
+        assert_eq!(
+            p.decide(
+                &Action::ReadFile {
+                    path: "/work/proj/src/main.rs".into()
+                },
+                &c
+            ),
+            Decision::Allow
+        );
+        assert_eq!(
+            p.decide(
+                &Action::ReadFile {
+                    path: "/home/u/.ssh/id_ed25519".into()
+                },
+                &c
+            ),
+            Decision::Ask
+        );
     }
 
     #[test]
     fn sec_010_blocked_hosts_denied_in_every_mode() {
-        for mode in [PermissionMode::Ask, PermissionMode::SandboxedAuto, PermissionMode::Unrestricted] {
-            assert_eq!(PermissionPolicy::new(mode).decide(&Action::Network { host: "api.github.com".into() }, &ctx()), Decision::Deny);
+        for mode in [
+            PermissionMode::Ask,
+            PermissionMode::SandboxedAuto,
+            PermissionMode::Unrestricted,
+        ] {
+            assert_eq!(
+                PermissionPolicy::new(mode).decide(
+                    &Action::Network {
+                        host: "api.github.com".into()
+                    },
+                    &ctx()
+                ),
+                Decision::Deny
+            );
         }
     }
 

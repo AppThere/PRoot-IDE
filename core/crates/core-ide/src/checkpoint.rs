@@ -42,11 +42,17 @@ impl Checkpoints {
         if let Some(i) = index {
             cmd.env("GIT_INDEX_FILE", i);
         }
-        cmd.env("GIT_AUTHOR_NAME", "app-checkpoint").env("GIT_AUTHOR_EMAIL", "checkpoint@localhost");
-        cmd.env("GIT_COMMITTER_NAME", "app-checkpoint").env("GIT_COMMITTER_EMAIL", "checkpoint@localhost");
+        cmd.env("GIT_AUTHOR_NAME", "app-checkpoint")
+            .env("GIT_AUTHOR_EMAIL", "checkpoint@localhost");
+        cmd.env("GIT_COMMITTER_NAME", "app-checkpoint")
+            .env("GIT_COMMITTER_EMAIL", "checkpoint@localhost");
         let out = cmd.output()?;
         if !out.status.success() {
-            return Err(CheckpointError::Git(format!("git {}: {}", args.join(" "), String::from_utf8_lossy(&out.stderr).trim())));
+            return Err(CheckpointError::Git(format!(
+                "git {}: {}",
+                args.join(" "),
+                String::from_utf8_lossy(&out.stderr).trim()
+            )));
         }
         Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
     }
@@ -56,11 +62,25 @@ impl Checkpoints {
     }
 
     fn sanitize(session: &str) -> String {
-        session.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect()
+        session
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect()
     }
 
     /// Snapshot the working tree (tracked and untracked, honouring .gitignore).
-    pub fn create(&self, session: &str, turn: u64, message: &str) -> Result<Checkpoint, CheckpointError> {
+    pub fn create(
+        &self,
+        session: &str,
+        turn: u64,
+        message: &str,
+    ) -> Result<Checkpoint, CheckpointError> {
         let git_dir = PathBuf::from(self.git(&["rev-parse", "--absolute-git-dir"], None)?);
         let index = git_dir.join(format!("app-checkpoint-index-{}", std::process::id()));
         let result = (|| {
@@ -77,7 +97,11 @@ impl Checkpoints {
             let commit = self.git(&args, None)?;
             let r = format!("{REF_PREFIX}/{session}/{turn}");
             self.git(&["update-ref", &r, &commit], None)?;
-            Ok(Checkpoint { session, turn, commit })
+            Ok(Checkpoint {
+                session,
+                turn,
+                commit,
+            })
         })();
         let _ = std::fs::remove_file(&index);
         result
@@ -85,13 +109,24 @@ impl Checkpoints {
 
     pub fn list(&self, session: &str) -> Result<Vec<Checkpoint>, CheckpointError> {
         let session = Self::sanitize(session);
-        let out = self.git(&["for-each-ref", "--format=%(refname) %(objectname)", &format!("{REF_PREFIX}/{session}/")], None)?;
+        let out = self.git(
+            &[
+                "for-each-ref",
+                "--format=%(refname) %(objectname)",
+                &format!("{REF_PREFIX}/{session}/"),
+            ],
+            None,
+        )?;
         let mut v: Vec<Checkpoint> = out
             .lines()
             .filter_map(|l| {
                 let (r, c) = l.split_once(' ')?;
                 let turn = r.rsplit('/').next()?.parse().ok()?;
-                Some(Checkpoint { session: session.clone(), turn, commit: c.to_string() })
+                Some(Checkpoint {
+                    session: session.clone(),
+                    turn,
+                    commit: c.to_string(),
+                })
             })
             .collect();
         v.sort_by_key(|c| c.turn);
@@ -130,8 +165,21 @@ mod tests {
     use super::*;
 
     fn sh(dir: &Path, args: &[&str]) {
-        let ok = Command::new("git").arg("-C").arg(dir).args(args).env("GIT_AUTHOR_NAME", "t").env("GIT_AUTHOR_EMAIL", "t@t").env("GIT_COMMITTER_NAME", "t").env("GIT_COMMITTER_EMAIL", "t@t").output().unwrap();
-        assert!(ok.status.success(), "{:?}", String::from_utf8_lossy(&ok.stderr));
+        let ok = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .env("GIT_AUTHOR_NAME", "t")
+            .env("GIT_AUTHOR_EMAIL", "t@t")
+            .env("GIT_COMMITTER_NAME", "t")
+            .env("GIT_COMMITTER_EMAIL", "t@t")
+            .output()
+            .unwrap();
+        assert!(
+            ok.status.success(),
+            "{:?}",
+            String::from_utf8_lossy(&ok.stderr)
+        );
     }
 
     #[test]
@@ -142,7 +190,13 @@ mod tests {
         std::fs::write(d.join("a.txt"), "one").unwrap();
         sh(d, &["add", "."]);
         sh(d, &["commit", "-qm", "init"]);
-        let head_before = Command::new("git").arg("-C").arg(d).args(["rev-parse", "HEAD"]).output().unwrap().stdout;
+        let head_before = Command::new("git")
+            .arg("-C")
+            .arg(d)
+            .args(["rev-parse", "HEAD"])
+            .output()
+            .unwrap()
+            .stdout;
 
         let cps = Checkpoints::new(d);
         let cp1 = cps.create("sess/1", 1, "turn 1").unwrap();
@@ -159,9 +213,24 @@ mod tests {
         cps.restore(&cp2).unwrap();
         assert_eq!(std::fs::read_to_string(d.join("new.txt")).unwrap(), "fresh");
 
-        let head_after = Command::new("git").arg("-C").arg(d).args(["rev-parse", "HEAD"]).output().unwrap().stdout;
+        let head_after = Command::new("git")
+            .arg("-C")
+            .arg(d)
+            .args(["rev-parse", "HEAD"])
+            .output()
+            .unwrap()
+            .stdout;
         assert_eq!(head_before, head_after, "HEAD must not move");
-        let status = Command::new("git").arg("-C").arg(d).args(["status", "--porcelain"]).output().unwrap().stdout;
-        assert!(String::from_utf8_lossy(&status).contains("new.txt"), "user index untouched; new.txt is still untracked");
+        let status = Command::new("git")
+            .arg("-C")
+            .arg(d)
+            .args(["status", "--porcelain"])
+            .output()
+            .unwrap()
+            .stdout;
+        assert!(
+            String::from_utf8_lossy(&status).contains("new.txt"),
+            "user index untouched; new.txt is still untracked"
+        );
     }
 }
