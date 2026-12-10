@@ -14,20 +14,20 @@ internal fun j(s: String): JsonElement = Json.parseToJsonElement(s)
 
 /** Messages as core-a2ui's `approve_command` helper emits them. */
 internal val approval: List<JsonElement> = listOf(
-    j("""{"version":"v1.0","createSurface":{"surfaceId":"s1","catalogId":"app:ide-catalog/v1"}}"""),
+    j("""{"version":"1.0","createSurface":{"surfaceId":"s1","catalogId":"app:ide-catalog/v1"}}"""),
     j(
-        """{"version":"v1.0","updateComponents":{"surfaceId":"s1","components":[
+        """{"version":"1.0","updateComponents":{"surfaceId":"s1","components":[
         {"id":"root","component":"Card","child":"body"},
         {"id":"body","component":"Column","children":["cmd","always","actions"]},
         {"id":"cmd","component":"CommandApproval","command":"cargo test","cwd":"/ws","risk":"mutating"},
-        {"id":"always","component":"CheckBox","label":"Always allow this command","value":{"path":"/always"}},
+        {"id":"always","component":"CheckBox","label":"Always allow this command","value":{"@path":"/always"}},
         {"id":"actions","component":"Row","children":["approve","deny"],"justify":"end"},
-        {"id":"approve","component":"Button","child":"approve-label","variant":"primary","action":{"event":{"name":"approve","context":{"always":{"path":"/always"}}}}},
+        {"id":"approve","component":"Button","child":"approve-label","variant":"primary","action":{"event":{"name":"approve","context":{"always":{"@path":"/always"}}}}},
         {"id":"approve-label","component":"Text","text":"Run"},
         {"id":"deny","component":"Button","child":"deny-label","variant":"borderless","action":{"event":{"name":"deny","context":{}}}},
         {"id":"deny-label","component":"Text","text":"Deny"}]}}""",
     ),
-    j("""{"version":"v1.0","updateDataModel":{"surfaceId":"s1","path":"/","value":{"always":false}}}"""),
+    j("""{"version":"1.0","updateDataModel":{"surfaceId":"s1","path":"/","value":{"always":false}}}"""),
 )
 
 class SurfaceModelTest {
@@ -51,7 +51,7 @@ class SurfaceModelTest {
     fun a2u_012_unadvertised_catalogs_and_components_are_rejected() {
         val reg = SurfaceRegistry()
         assertIs<ApplyResult.Error>(reg.apply(j("""{"createSurface":{"surfaceId":"x","catalogId":"https://evil.example/catalog"}}""")))
-        reg.apply(j("""{"createSurface":{"surfaceId":"b","catalogId":"https://a2ui.org/specification/v1.0/basic_catalog.json"}}"""))
+        reg.apply(j("""{"createSurface":{"surfaceId":"b","catalogId":"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"}}"""))
         reg.apply(j("""{"updateComponents":{"surfaceId":"b","components":[{"id":"root","component":"CommandApproval","command":"rm"},{"id":"t","component":"Text","text":"ok"}]}}"""))
         val b = reg["b"]!!
         assertEquals(listOf("root (CommandApproval)"), b.rejected, "IDE components are not in the basic catalog")

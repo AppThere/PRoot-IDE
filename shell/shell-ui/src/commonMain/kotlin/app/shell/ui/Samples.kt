@@ -19,8 +19,8 @@ import kotlinx.serialization.json.buildJsonObject
 public fun sampleState(): ShellState {
     val reg = SurfaceRegistry()
     listOf(
-        """{"version":"v1.0","createSurface":{"surfaceId":"approve-1","catalogId":"app:ide-catalog/v1"}}""",
-        """{"version":"v1.0","updateComponents":{"surfaceId":"approve-1","components":[
+        """{"version":"1.0","createSurface":{"surfaceId":"approve-1","catalogId":"app:ide-catalog/v1"}}""",
+        """{"version":"1.0","updateComponents":{"surfaceId":"approve-1","components":[
           {"id":"root","component":"Card","child":"body"},
           {"id":"body","component":"Column","children":["cmd","actions"]},
           {"id":"cmd","component":"CommandApproval","command":"cargo test -p core-agent","cwd":"~/src/proot-ide","risk":"mutating"},
@@ -29,7 +29,7 @@ public fun sampleState(): ShellState {
           {"id":"al","component":"Text","text":"Run"},
           {"id":"deny","component":"Button","child":"dl","action":{"event":{"name":"deny","context":{}}}},
           {"id":"dl","component":"Text","text":"Deny"}]}}""",
-        """{"version":"v1.0","updateDataModel":{"surfaceId":"approve-1","path":"/","value":{}}}""",
+        """{"version":"1.0","updateDataModel":{"surfaceId":"approve-1","path":"/","value":{}}}""",
     ).forEach { reg.apply(Json.parseToJsonElement(it)) }
     val info = SessionInfo(
         contextFiles = listOf("AGENTS.md"),

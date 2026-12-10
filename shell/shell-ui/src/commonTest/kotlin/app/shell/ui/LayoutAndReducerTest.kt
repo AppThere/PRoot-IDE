@@ -68,7 +68,7 @@ class ReducerTest {
 
     @Test
     fun a2u_020_background_surfaces_go_to_the_inbox() {
-        val msg = Json.parseToJsonElement("""{"version":"v1.0","createSurface":{"surfaceId":"bg-1","catalogId":"app:ide-catalog/v1"}}""")
+        val msg = Json.parseToJsonElement("""{"version":"1.0","createSurface":{"surfaceId":"bg-1","catalogId":"app:ide-catalog/v1"}}""")
         val s = Reducer.notification(base, CoreNotification.A2ui(A2uiMessageParams(inbox = true, message = msg, sessionId = id)))
         assertEquals(listOf("bg-1"), s.session!!.inbox)
         val other = Reducer.notification(base, CoreNotification.Unknown("future.thing", JsonObject(emptyMap())))

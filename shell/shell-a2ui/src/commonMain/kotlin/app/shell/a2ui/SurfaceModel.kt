@@ -14,7 +14,7 @@ import kotlinx.serialization.json.jsonPrimitive
 
 /** Catalogs this renderer implements (A2U-012). Must match the Core's IDs. */
 public object Catalogs {
-    public const val BASIC: String = "https://a2ui.org/specification/v1.0/basic_catalog.json"
+    public const val BASIC: String = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
     public const val IDE: String = "app:ide-catalog/v1"
     public val SUPPORTED: Set<String> = setOf(BASIC, IDE)
 
@@ -162,11 +162,18 @@ public object JsonPointer {
 
 internal fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 
-/** Data bindings: `{"path": "/x"}` reads the data model; anything else is a literal. */
+/**
+ * Data bindings: `{"@path": "/x"}` (A2UI v1.0) or `{"path": "/x"}` (v0.9) reads the
+ * data model; anything else is a literal.
+ */
 public object Bindings {
-    public fun isBinding(v: JsonElement?): Boolean = v is JsonObject && v.size == 1 && v["path"] is JsonPrimitive
+    private val KEYS = listOf("@path", "path")
 
-    public fun path(v: JsonElement?): String? = if (isBinding(v)) (v as JsonObject).str("path") else null
+    public fun isBinding(v: JsonElement?): Boolean =
+        v is JsonObject && v.size == 1 && KEYS.any { v[it] is JsonPrimitive }
+
+    public fun path(v: JsonElement?): String? =
+        if (isBinding(v)) KEYS.firstNotNullOfOrNull { (v as JsonObject).str(it) } else null
 
     public fun resolve(v: JsonElement?, data: JsonElement): JsonElement? =
         path(v)?.let { JsonPointer.get(data, it) } ?: v

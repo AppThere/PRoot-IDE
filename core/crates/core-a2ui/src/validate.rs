@@ -13,7 +13,7 @@ use crate::catalog::{FUNCTIONS, RefKind, lookup, supported_catalogs};
 pub enum ValidationError {
     #[error("message must be a JSON object")]
     NotObject,
-    #[error("unsupported version {0:?}; use \"v1.0\"")]
+    #[error("unsupported version {0:?}; use \"1.0\"")]
     Version(String),
     #[error(
         "message must contain exactly one of createSurface, updateComponents, updateDataModel, deleteSurface"
@@ -191,12 +191,16 @@ pub fn validate_message(
     Ok(())
 }
 
-/// Every function call (`{"call": name, "args": ...}`) must be a catalog
+/// Every function call (`{"@call": name, "args": ...}`, or v0.9 `"call"`) must be a catalog
 /// function; `openUrl` targets must pass the host policy (`A2U-023`).
 fn check_functions(v: &Value, hosts: &HostPolicy) -> Result<(), ValidationError> {
     match v {
         Value::Object(o) => {
-            if let Some(name) = o.get("call").and_then(Value::as_str) {
+            if let Some(name) = o
+                .get("@call")
+                .or_else(|| o.get("call"))
+                .and_then(Value::as_str)
+            {
                 if !FUNCTIONS.contains(&name) {
                     return Err(ValidationError::UnknownFunction(name.into()));
                 }
@@ -324,6 +328,29 @@ mod tests {
         assert!(matches!(
             check(eval),
             Err(ValidationError::UnknownFunction(_))
+        ));
+        let eval_v1 = json!({"version":"1.0","updateComponents":{"surfaceId":"s","components":[{"id":"b","component":"Button","child":"existing","action":{"functionCall":{"@call":"eval","args":{}}}}]}});
+        assert!(matches!(
+            check(eval_v1),
+            Err(ValidationError::UnknownFunction(_))
+        ));
+    }
+
+    #[test]
+    fn a2u_002_v1_0_wire_format_is_accepted() {
+        // Shapes from the published v1.0 specification: "1.0" version,
+        // @path bindings, @checks with @call conditions.
+        check(json!({"version":"1.0","updateComponents":{"surfaceId":"s","components":[
+            {"id":"f","component":"TextField","label":"Email","value":{"@path":"/contact/email"},
+             "@checks":[{"condition":{"@call":"required","args":{"value":{"@path":"/contact/email"}}},"message":"Email is required."}]}
+        ]}}))
+        .unwrap();
+        assert_eq!(crate::binding_path(&json!({"@path": "/a"})), Some("/a"));
+        assert_eq!(crate::binding_path(&json!({"path": "/a"})), Some("/a"));
+        assert_eq!(crate::binding_path(&json!({"path": "/a", "x": 1})), None);
+        assert!(matches!(
+            check(json!({"version":"0.8","deleteSurface":{"surfaceId":"s"}})),
+            Err(ValidationError::Version(_))
         ));
     }
 }

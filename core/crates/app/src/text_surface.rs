@@ -142,8 +142,8 @@ impl TextSurface {
     fn literal(&self, v: &Value) -> String {
         match v {
             Value::String(s) => s.clone(),
-            Value::Object(o) if o.contains_key("path") => {
-                get_pointer(&self.data, o["path"].as_str().unwrap_or("/"))
+            Value::Object(_) if bound(v).is_some() => {
+                get_pointer(&self.data, bound(v).unwrap_or("/"))
                     .map(plain)
                     .unwrap_or_default()
             }
@@ -163,7 +163,7 @@ impl TextSurface {
             let Some(c) = self.components.get(&id) else {
                 continue;
             };
-            let path_of = |k: &str| c[k]["path"].as_str().map(String::from);
+            let path_of = |k: &str| bound(&c[k]).map(String::from);
             match c["component"].as_str().unwrap_or("") {
                 "Text" => lines.push(self.literal(&c["text"])),
                 "CodeSnippet" => lines.push(format!(
@@ -243,11 +243,11 @@ impl TextSurface {
         (lines, inputs, actions)
     }
 
-    /// Replaces `{"path": ...}` bindings in an action context with data values.
+    /// Replaces `{"@path": ...}` bindings in an action context with data values.
     pub fn resolve(&self, context: &Value) -> Value {
         match context {
-            Value::Object(o) if o.len() == 1 && o.get("path").is_some_and(Value::is_string) => {
-                get_pointer(&self.data, o["path"].as_str().unwrap())
+            Value::Object(_) if bound(context).is_some() => {
+                get_pointer(&self.data, bound(context).unwrap())
                     .cloned()
                     .unwrap_or(Value::Null)
             }
@@ -270,6 +270,12 @@ fn plain(v: &Value) -> String {
     }
 }
 
+/// The pointer of a data binding: `{"@path": ..}` (A2UI v1.0) or `{"path": ..}` (v0.9).
+fn bound(v: &Value) -> Option<&str> {
+    let o = v.as_object().filter(|o| o.len() == 1)?;
+    o.get("@path").or_else(|| o.get("path"))?.as_str()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -281,19 +287,19 @@ mod tests {
         use serde_json::{Value, json};
         pub fn approval() -> Vec<Value> {
             vec![
-                json!({"version": "v1.0", "createSurface": {"surfaceId": "s1", "catalogId": "app:ide-catalog/v1"}}),
-                json!({"version": "v1.0", "updateComponents": {"surfaceId": "s1", "components": [
+                json!({"version": "1.0", "createSurface": {"surfaceId": "s1", "catalogId": "app:ide-catalog/v1"}}),
+                json!({"version": "1.0", "updateComponents": {"surfaceId": "s1", "components": [
                     {"id": "root", "component": "Card", "child": "body"},
                     {"id": "body", "component": "Column", "children": ["cmd", "always", "actions"]},
                     {"id": "cmd", "component": "CommandApproval", "command": "cargo test", "cwd": "/ws", "risk": "mutating"},
-                    {"id": "always", "component": "CheckBox", "label": "Always allow this command", "value": {"path": "/always"}},
+                    {"id": "always", "component": "CheckBox", "label": "Always allow this command", "value": {"@path": "/always"}},
                     {"id": "actions", "component": "Row", "children": ["approve", "deny"]},
                     {"id": "approve", "component": "Button", "child": "approve-label", "action": {"event": {"name": "approve", "context": {"always": {"path": "/always"}}}}},
                     {"id": "approve-label", "component": "Text", "text": "Run"},
                     {"id": "deny", "component": "Button", "child": "deny-label", "action": {"event": {"name": "deny", "context": {}}}},
                     {"id": "deny-label", "component": "Text", "text": "Deny"}
                 ]}}),
-                json!({"version": "v1.0", "updateDataModel": {"surfaceId": "s1", "path": "/", "value": {"always": false}}}),
+                json!({"version": "1.0", "updateDataModel": {"surfaceId": "s1", "path": "/", "value": {"always": false}}}),
             ]
         }
     }

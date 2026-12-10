@@ -1,7 +1,8 @@
 //! Component catalogs (`A2U-010`, `A2U-011`, `A2U-012`).
 
 /// Catalog identifier of the A2UI Basic Catalog.
-pub const BASIC_CATALOG_ID: &str = "https://a2ui.org/specification/v1.0/basic_catalog.json";
+pub const BASIC_CATALOG_ID: &str =
+    "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json";
 /// The app's IDE catalog: the Basic Catalog plus IDE components.
 pub const IDE_CATALOG_ID: &str = "app:ide-catalog/v1";
 

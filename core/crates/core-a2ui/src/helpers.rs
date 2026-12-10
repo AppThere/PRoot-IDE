@@ -80,11 +80,11 @@ pub fn choice(id: &str, args: &ChoiceArgs) -> Vec<Value> {
     let mut children = vec!["q".to_string(), "picker".to_string()];
     let mut comps = vec![
         text("q", &args.question, Some("h4")),
-        json!({"id": "picker", "component": "ChoicePicker", "options": options, "value": {"path": "/choice"}, "variant": if args.multiple { "multipleSelection" } else { "mutuallyExclusive" }}),
+        json!({"id": "picker", "component": "ChoicePicker", "options": options, "value": {"@path": "/choice"}, "variant": if args.multiple { "multipleSelection" } else { "mutuallyExclusive" }}),
     ];
     if args.allow_free_text {
         children.push("other".into());
-        comps.push(json!({"id": "other", "component": "TextField", "label": "Other answer", "value": {"path": "/other"}}));
+        comps.push(json!({"id": "other", "component": "TextField", "label": "Other answer", "value": {"@path": "/other"}}));
     }
     children.push("actions".into());
     comps.push(json!({"id": "actions", "component": "Row", "children": ["submit", "cancel"], "justify": "end"}));
@@ -93,7 +93,7 @@ pub fn choice(id: &str, args: &ChoiceArgs) -> Vec<Value> {
         "Answer",
         "submit",
         true,
-        json!({"choice": {"path": "/choice"}, "other": {"path": "/other"}}),
+        json!({"choice": {"@path": "/choice"}, "other": {"@path": "/other"}}),
     ));
     comps.extend(button("cancel", "Skip", "cancel", false, json!({})));
     comps.insert(
@@ -185,21 +185,21 @@ pub fn form(id: &str, args: &FormArgs) -> Vec<Value> {
         };
         let comp = match f.kind.as_str() {
             "checkbox" => {
-                json!({"id": cid, "component": "CheckBox", "label": label, "value": {"path": path}})
+                json!({"id": cid, "component": "CheckBox", "label": label, "value": {"@path": path}})
             }
             "date" => {
-                json!({"id": cid, "component": "DateTimeInput", "value": {"path": path}, "enableDate": true, "enableTime": false})
+                json!({"id": cid, "component": "DateTimeInput", "value": {"@path": path}, "enableDate": true, "enableTime": false})
             }
             "number" => {
-                json!({"id": cid, "component": "TextField", "label": label, "value": {"path": path}, "variant": "number"})
+                json!({"id": cid, "component": "TextField", "label": label, "value": {"@path": path}, "variant": "number"})
             }
             _ => {
-                json!({"id": cid, "component": "TextField", "label": label, "value": {"path": path}})
+                json!({"id": cid, "component": "TextField", "label": label, "value": {"@path": path}})
             }
         };
         let mut comp = comp;
         if f.required {
-            comp["checks"] = json!([{"call": "required", "args": {"value": {"path": path}}, "message": format!("{} is required", f.label)}]);
+            comp["@checks"] = json!([{"condition": {"@call": "required", "args": {"value": {"@path": path}}}, "message": format!("{} is required", f.label)}]);
         }
         comps.push(comp);
         children.push(cid);
@@ -211,7 +211,7 @@ pub fn form(id: &str, args: &FormArgs) -> Vec<Value> {
                 json!("")
             }),
         );
-        context.insert(f.id.clone(), json!({"path": path}));
+        context.insert(f.id.clone(), json!({"@path": path}));
     }
     children.push("actions".into());
     comps.insert(
@@ -246,7 +246,7 @@ pub fn approve_command(
         json!({"id": "root", "component": "Card", "child": "body"}),
         json!({"id": "body", "component": "Column", "children": ["cmd", "always", "actions"]}),
         json!({"id": "cmd", "component": "CommandApproval", "command": command, "cwd": cwd, "risk": risk, "reason": reason}),
-        json!({"id": "always", "component": "CheckBox", "label": "Always allow this command", "value": {"path": "/always"}}),
+        json!({"id": "always", "component": "CheckBox", "label": "Always allow this command", "value": {"@path": "/always"}}),
         json!({"id": "actions", "component": "Row", "children": ["approve", "deny"], "justify": "end"}),
     ];
     if risk == "destructive" {
@@ -259,7 +259,7 @@ pub fn approve_command(
         "Run",
         "approve",
         true,
-        json!({"always": {"path": "/always"}}),
+        json!({"always": {"@path": "/always"}}),
     ));
     comps.extend(button("deny", "Deny", "deny", false, json!({})));
     vec![
