@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core-security", "crates/protocol-codegen", "crates/core-protocol", "crates/core-ai", "crates/core-ide", "crates/core-skills", "crates/core-a2ui", "crates/core-sched", "crates/core-agent", "crates/core-infer", "crates/core-forge"]
+members = ["crates/core-security", "crates/protocol-codegen", "crates/core-protocol", "crates/core-ai", "crates/core-ide", "crates/core-skills", "crates/core-a2ui", "crates/core-sched", "crates/core-agent", "crates/core-infer", "crates/core-forge", "crates/appd", "crates/app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -27,6 +27,7 @@ core-forge = { path = "crates/core-forge" }
 core-a2ui = { path = "crates/core-a2ui" }
 core-security = { path = "crates/core-security" }
 protocol-codegen = { path = "crates/protocol-codegen" }
+appd = { path = "crates/appd" }
 
 anyhow = "1"
 thiserror = "2"

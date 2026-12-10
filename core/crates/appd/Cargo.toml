@@ -1,0 +1,36 @@
+[package]
+name = "appd"
+description = "The Core daemon: hosts agent sessions and serves the Shell protocol (ARC-001, ARC-002)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+core-a2ui.workspace = true
+core-agent.workspace = true
+core-ai.workspace = true
+core-ide.workspace = true
+core-protocol.workspace = true
+core-sched.workspace = true
+core-security.workspace = true
+core-skills.workspace = true
+directories.workspace = true
+futures.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+toml.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
