@@ -62,11 +62,13 @@ Every Shell, whether on the same machine, inside the Android app or on a phone a
 | Linux | glibc 2.31+ (Ubuntu 20.04 class) | x86\_64, arm64 | CUDA, Vulkan, ROCm/HIP, CPU | Daemon process | Local |
 | Windows | 10 22H2, 11 | x64, arm64 | CUDA, Vulkan, CPU | Daemon process | Local |
 | macOS | 13 Ventura | arm64 (x86\_64 best-effort) | Metal, CPU | Daemon process | Local |
-| Android | 10 (API 29) | arm64-v8a | Vulkan, OpenCL (Adreno), CPU | In-process via JNI inside a foreground service | Local for scripts; heavy builds routed to a remote Core |
+| Android | 10 (API 29) | arm64-v8a | Vulkan, OpenCL (Adreno), CPU | In-process via JNI inside a foreground service, or inside Termux | Local in Termux when installed (system shell otherwise), or routed to a paired remote Core |
 
 - `PLT-001` Every feature MUST ship on all four platforms unless this document marks it platform-limited.
 - `PLT-002` The ROG Ally class of device (Windows or Linux on AMD APUs) MUST be supported through the Vulkan backend; ROCm is optional.
-- `PLT-003` On Android the shell tool MUST use the system shell (`/system/bin/sh` and toybox). Toolchains that cannot run on-device (JDK builds, large C++ builds) MUST be offloadable to a paired remote Core, with the edit loop staying local.
+- `PLT-003` On Android, builds MUST be able to run both on the device and on a paired remote Core, chosen per workspace and switchable without losing the session. Without Termux the shell tool uses the system shell (`/system/bin/sh` and toybox); toolchains that cannot run there (JDK builds, large C++ builds) MUST be offloadable to a paired remote Core, with the edit loop staying local.
+- `PLT-005` When [Termux](https://termux.dev) is installed, the app MUST offer to run the Core inside Termux so the shell tool, jobs and terminal use Termux's packages (compilers, JDK, git, Python). The Android Shell reaches that Core through the same paired-Core path as a remote one (`ARC-004`), over loopback. Setup asks for Termux's `RUN_COMMAND` permission and never changes Termux settings without the user's confirmation.
+- `PLT-006` The agent's system prompt MUST name where its tools run (system shell, Termux or a remote Core and its OS), and the status bar MUST show it.
 - `PLT-004` On Windows the shell tool MUST support PowerShell 7 and Git Bash; the agent MUST be told which shell it is using in its system prompt.
 
 ### 2.2 Process model
@@ -582,7 +584,7 @@ Read top to bottom: no phase starts until the gate above it passes, and only the
 | 2 | Does Matt Pocock's skills repo carry a license that allows bundling and redistribution? | The README fetched does not state one | M3 |
 | 3 | Should the host policy stop at GitHub, or cover all Microsoft-owned services (npm registry, NuGet, VS Code Marketplace)? | The npm registry is the main source for several language servers and for `npx skills` | M1 |
 | 4 | Are GitHub-hosted repositories allowed as plain git remotes, or blocked outright? | Affects cloning dependencies and the default host policy | M1 |
-| 5 | Should Android run real toolchains on-device (a bundled userland), or always offload builds to a paired Core? | Large effect on APK size and Android scope | M4 |
+| 5 | ~~Should Android run real toolchains on-device (a bundled userland), or always offload builds to a paired Core?~~ **Resolved:** both. On-device builds use Termux; builds can also go to a paired desktop Core (`PLT-003`, `PLT-005`, ADR 0008). | Large effect on APK size and Android scope | M4 |
 | 6 | Is iOS a post-1.0 target? | Compose Multiplatform keeps it possible; the Core would need an in-process mode like Android's | After 1.0 |
 | 7 | Product name and the app's own license | Needed for packaging, F-Droid and docs | M5 |
 

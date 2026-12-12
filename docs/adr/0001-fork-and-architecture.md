@@ -1,6 +1,6 @@
 # 0001. Build the IDE inside the Mobile Harness fork
 
-Date: 2026-12-10 · Status: Accepted
+Date: 2026-12-10 · Status: Accepted; the userland plan is superseded by ADR 0008
 
 ## Context
 

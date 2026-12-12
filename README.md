@@ -7,7 +7,7 @@ A local-first, agent-first IDE for Android, Windows, macOS and Linux.
 
 The full requirements live in [docs/spec/requirements.md](docs/spec/requirements.md); that document is the source of truth (`STD-002`). [docs/STATUS.md](docs/STATUS.md) shows which parts exist today.
 
-> This repository began as a fork of *Mobile Harness*, an Android client for Claude Code and other coding agents. Its original README is kept at [docs/legacy/README.md](docs/legacy/README.md). The legacy Android app under `app/` still builds from the root Gradle project, and it is where the Android shell's PRoot userland comes from.
+> This repository began as a fork of *Mobile Harness*, an Android client for Claude Code and other coding agents. Its original README is kept at [docs/legacy/README.md](docs/legacy/README.md). The legacy Android app under `app/` still builds from the root Gradle project until the Android Shell replaces it. On Android, builds will run in Termux or on a paired desktop Core ([ADR 0008](docs/adr/0008-android-builds-termux-and-remote-core.md)).
 
 ## Layout
 
@@ -17,7 +17,7 @@ The full requirements live in [docs/spec/requirements.md](docs/spec/requirements
 | `shell/` | Kotlin Multiplatform build: protocol client, A2UI renderer, editor, adaptive UI, desktop app |
 | `protocol/` | Shell protocol JSON Schema and golden files shared by Rust and Kotlin tests |
 | `docs/` | Spec, ADRs, status and the legacy docs |
-| `app/`, `third_party/` | The legacy Android app and its PRoot, talloc and shmem sources |
+| `app/`, `third_party/` | The legacy Mobile Harness Android app and its PRoot, talloc and shmem sources (to be removed) |
 
 ### Core crates
 

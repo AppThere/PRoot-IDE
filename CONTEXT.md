@@ -8,6 +8,8 @@ Domain vocabulary for PRoot IDE (`STD-003`). Use these words in code, tests, iss
 - **Shell**: any front end that renders what the Core sends: the Compose desktop and Android apps, and the terminal `app`. Shells hold no agent state; closing one never stops an agent (`ARC-002`).
 - **Shell protocol**: JSON-RPC 2.0 over LF-delimited lines between a Shell and the Core. It is defined once in `protocol/shell-protocol.schema.json`, and both languages generate types from it (`ARC-011`). The first call is always `hello`, which gates on the major version.
 - **Endpoint**: where appd listens. That is a per-user Unix socket (mode 0600 in a 0700 directory) or the named pipe `\\.\pipe\proot-ide-<user>`.
+- **Tool location**: where a workspace's tools and builds run: **device** (the in-process Android Core with the system shell), **Termux** (an `appd` inside the Termux app, reached as a paired Core on loopback) or **remote** (a paired desktop Core). See ADR 0008.
+- **Paired Core**: a Core the Shell reaches over WebSocket with mutual TLS after a one-time pairing (`ARC-004`). This covers both a remote Core and a Core in Termux.
 - **Node Agent**: `appd --node` on another device that lends its GPU or CPU to distributed inference (planned, `INF-001`).
 
 ## Agents

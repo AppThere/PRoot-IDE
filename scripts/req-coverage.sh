@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 spec=docs/spec/requirements.md
-pattern='\b(ARC|AGT|EDT|UI|PRV|INF|TOK|FRG|SKL|A2U|SEC|NFR|STD)-[0-9]{3}\b'
+pattern='\b(ARC|PLT|AGT|EDT|UI|PRV|INF|TOK|FRG|SKL|A2U|SEC|NFR|STD)-[0-9]{3}\b'
 
 # Test sources: Rust integration tests, Rust unit-test modules (everything
 # after #[cfg(test)] in a source file) and Kotlin test source sets. A test
@@ -30,7 +30,7 @@ for f in "${files[@]}"; do
   fi
   # Test names use a2u_012 style as well as A2U-012.
   ids=$( { grep -oE "$pattern" <<<"$body" || true
-           grep -oiE '\b(arc|agt|edt|ui|prv|inf|tok|frg|skl|a2u|sec|nfr|std)_[0-9]{3}' <<<"$body" \
+           grep -oiE '\b(arc|plt|agt|edt|ui|prv|inf|tok|frg|skl|a2u|sec|nfr|std)_[0-9]{3}' <<<"$body" \
              | tr '[:lower:]_' '[:upper:]-' || true; } | sort -u)
   for id in $ids; do hits[$id]+="${f} "; done
 done
