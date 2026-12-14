@@ -11,12 +11,14 @@ use core_agent::tools::Capability;
 use core_agent::{Agent, AgentConfig, AgentDeps, AgentEvent};
 use core_ai::router::{ModelRef, Role, Router};
 use core_ide::files::{FileError, LiveFiles};
+use core_pair::server::PairingService;
 use core_protocol::rpc::{Message, RpcError, codes};
 use core_protocol::{
-    A2uiActionParams, A2uiMessageParams, Ack, FsEntry, FsListResult, FsReadResult, HelloParams,
-    HelloResult, ModelInfo, ModelListResult, PROTOCOL_VERSION, PathParams, PromptResult,
-    SessionCreateParams, SessionEventParams, SessionInfo, SessionListResult, SessionRef,
-    SessionTextParams, SetPermissionModeParams, methods, notifications,
+    A2uiActionParams, A2uiMessageParams, Ack, DeviceListResult, DeviceRef, FsEntry, FsListResult,
+    FsReadResult, HelloParams, HelloResult, ModelInfo, ModelListResult, PROTOCOL_VERSION,
+    PairedDevice, PairingOffer, PairingStartParams, PathParams, PromptResult, SessionCreateParams,
+    SessionEventParams, SessionInfo, SessionListResult, SessionRef, SessionTextParams,
+    SetPermissionModeParams, methods, notifications,
 };
 use core_sched::catalog::LongRunningCatalog;
 use core_sched::jobs::JobRunner;
@@ -45,6 +47,9 @@ struct Inner {
     surfaces: SurfaceStore,
     sessions: Mutex<BTreeMap<String, Agent>>,
     notify: broadcast::Sender<Message>,
+    /// Paired devices and pairing codes (ARC-004, SEC-030). `None` only if
+    /// the stored device list could not be read.
+    pairing: Option<PairingService>,
 }
 
 #[derive(Clone)]
@@ -57,6 +62,9 @@ pub struct Core {
 pub struct Conn {
     pub hello: bool,
     pub client: String,
+    /// The paired device on the other end of a remote connection; `None` on
+    /// the local socket or pipe, which only this user can open.
+    pub remote: Option<String>,
 }
 
 fn err(code: i64, msg: impl Into<String>) -> RpcError {
@@ -65,6 +73,17 @@ fn err(code: i64, msg: impl Into<String>) -> RpcError {
 
 fn ok<T: Serialize>(v: T) -> Result<Value, RpcError> {
     serde_json::to_value(v).map_err(|e| err(codes::INTERNAL_ERROR, e.to_string()))
+}
+
+/// The name in the Core's certificate, for people inspecting it.
+fn core_name() -> String {
+    let host = std::env::var("HOSTNAME")
+        .ok()
+        .or_else(|| std::fs::read_to_string("/etc/hostname").ok())
+        .map(|h| h.trim().to_string())
+        .filter(|h| !h.is_empty())
+        .unwrap_or_else(|| platform().to_string());
+    format!("PRoot IDE Core on {host}")
 }
 
 pub fn platform() -> &'static str {
@@ -88,6 +107,13 @@ impl Core {
     pub fn with_router(paths: Paths, config: Config, router: Router) -> Self {
         let (notify, _) = broadcast::channel(NOTIFY_BUFFER);
         let slots = InferenceSlots::new(config.parallel_slots.max(1), None);
+        let pairing = match PairingService::open(&paths.pairing(), &core_name()) {
+            Ok(p) => Some(p),
+            Err(e) => {
+                tracing::error!(error = %e, "pairing state unreadable; remote Shells are off");
+                None
+            }
+        };
         Self {
             inner: Arc::new(Inner {
                 paths,
@@ -100,12 +126,72 @@ impl Core {
                 surfaces: SurfaceStore::default(),
                 sessions: Mutex::default(),
                 notify,
+                pairing,
             }),
         }
     }
 
     pub fn paths(&self) -> &Paths {
         &self.inner.paths
+    }
+
+    pub fn pairing(&self) -> Option<&PairingService> {
+        self.inner.pairing.as_ref()
+    }
+
+    fn pairing_or_err(&self) -> Result<&PairingService, RpcError> {
+        self.pairing()
+            .ok_or_else(|| err(codes::INTERNAL_ERROR, "pairing state is unavailable"))
+    }
+
+    /// Opens a pairing code (ARC-004). Only a local Shell may do this: a
+    /// paired device must not be able to let further devices in.
+    fn pairing_start(&self, p: PairingStartParams, conn: &Conn) -> Result<PairingOffer, RpcError> {
+        if conn.remote.is_some() {
+            return Err(err(
+                codes::DENIED,
+                "pairing codes can only be opened on the Core's own machine",
+            ));
+        }
+        let o = self
+            .pairing_or_err()?
+            .open_offer(p.code.as_deref())
+            .map_err(|e| err(codes::INVALID_PARAMS, e.to_string()))?;
+        Ok(PairingOffer {
+            uri: o.uri(),
+            code: o.code,
+            expires_at_ms: o.expires_at_ms,
+            core_fingerprint: o.core_fingerprint.to_string(),
+            addresses: o.addresses,
+        })
+    }
+
+    fn devices_list(&self) -> Result<DeviceListResult, RpcError> {
+        Ok(DeviceListResult {
+            devices: self
+                .pairing_or_err()?
+                .devices()
+                .list()
+                .into_iter()
+                .map(|s| PairedDevice {
+                    connected: s.connected,
+                    device_id: s.device.device_id,
+                    fingerprint: s.device.fingerprint.to_string(),
+                    last_seen_ms: s.device.last_seen_ms,
+                    name: s.device.name,
+                    paired_at_ms: s.device.paired_at_ms,
+                })
+                .collect(),
+        })
+    }
+
+    fn devices_revoke(&self, p: DeviceRef) -> Result<Ack, RpcError> {
+        let ok = self
+            .pairing_or_err()?
+            .devices()
+            .revoke(&p.device_id)
+            .map_err(|e| err(codes::INTERNAL_ERROR, e.to_string()))?;
+        Ok(Ack { ok })
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<Message> {
@@ -214,6 +300,9 @@ impl Core {
             methods::FS_LIST => ok(self.fs_list(msg.params_as()?)?),
             methods::FS_READ => ok(self.fs_read(msg.params_as()?)?),
             methods::MODELS_LIST => ok(self.models()),
+            methods::PAIRING_START => ok(self.pairing_start(msg.params_as()?, conn)?),
+            methods::DEVICES_LIST => ok(self.devices_list()?),
+            methods::DEVICES_REVOKE => ok(self.devices_revoke(msg.params_as()?)?),
             other => Err(err(
                 codes::METHOD_NOT_FOUND,
                 format!("unknown method {other}"),

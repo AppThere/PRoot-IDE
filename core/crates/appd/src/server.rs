@@ -1,5 +1,6 @@
 //! Shell-protocol transports: any byte stream carrying LF-delimited JSON-RPC
-//! (ARC-010), served over a Unix domain socket or a Windows named pipe (ARC-002).
+//! (ARC-010), served over a Unix domain socket or a Windows named pipe (ARC-002),
+//! and WebSocket text frames over mutual TLS for paired Shells (ARC-004).
 //! Agents keep running when a Shell disconnects.
 
 use std::sync::Arc;
@@ -11,11 +12,19 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{broadcast, mpsc};
 use tokio_util::codec::{FramedRead, FramedWrite, LinesCodec, LinesCodecError};
 
+use core_pair::server::Accepted;
+
 use crate::core::{Conn, Core};
 
 /// Longest accepted line. Large enough for a big file in `fs.read` replies
 /// travelling the other way; requests are much smaller.
 pub const MAX_LINE: usize = 32 * 1024 * 1024;
+
+/// One inbound protocol message, or a framing problem the Shell is told about.
+pub enum Frame {
+    Text(String),
+    TooLong,
+}
 
 /// Serves one connection until the peer closes it.
 pub async fn serve_stream<R, W>(core: Core, reader: R, writer: W) -> std::io::Result<()>
@@ -23,8 +32,31 @@ where
     R: AsyncRead + Unpin + Send + 'static,
     W: AsyncWrite + Unpin + Send + 'static,
 {
-    let mut lines = FramedRead::new(reader, LinesCodec::new_with_max_length(MAX_LINE));
-    let mut sink = FramedWrite::new(writer, LinesCodec::new_with_max_length(MAX_LINE));
+    let lines = FramedRead::new(reader, LinesCodec::new_with_max_length(MAX_LINE))
+        .take_while(|l| {
+            let go = !matches!(l, Err(LinesCodecError::Io(_)));
+            if let Err(LinesCodecError::Io(e)) = l {
+                tracing::debug!(error = %e, "connection read failed");
+            }
+            futures::future::ready(go)
+        })
+        .map(|l| match l {
+            Ok(line) => Frame::Text(line),
+            Err(_) => Frame::TooLong,
+        });
+    let sink = FramedWrite::new(writer, LinesCodec::new_with_max_length(MAX_LINE));
+    serve_frames(core, Conn::default(), lines, sink).await;
+    Ok(())
+}
+
+/// Serves the Shell protocol over any message stream: LF-delimited lines on
+/// the local socket, WebSocket text frames for paired Shells (ARC-004).
+pub async fn serve_frames<St, Si>(core: Core, mut conn: Conn, frames: St, mut sink: Si)
+where
+    St: futures::Stream<Item = Frame> + Unpin + Send,
+    Si: futures::Sink<String> + Unpin + Send + 'static,
+{
+    let mut frames = frames;
     let (tx, mut rx) = mpsc::channel::<Message>(256);
     let hello = Arc::new(AtomicBool::new(false));
     let mut notes = core.subscribe();
@@ -44,16 +76,20 @@ where
                 },
             };
             let line = msg.to_line();
-            if sink.send(line.trim_end_matches('\n')).await.is_err() {
+            if sink
+                .send(line.trim_end_matches('\n').to_string())
+                .await
+                .is_err()
+            {
                 break;
             }
         }
+        let _ = sink.close().await;
     });
-    let mut conn = Conn::default();
-    while let Some(line) = lines.next().await {
-        let reply = match line {
-            Ok(line) if line.trim().is_empty() => continue,
-            Ok(line) => match Message::from_line(&line) {
+    while let Some(frame) = frames.next().await {
+        let reply = match frame {
+            Frame::Text(line) if line.trim().is_empty() => continue,
+            Frame::Text(line) => match Message::from_line(&line) {
                 Ok(msg) => {
                     let r = core.handle(msg, &mut conn).await;
                     hello.store(conn.hello, Ordering::Release);
@@ -61,14 +97,10 @@ where
                 }
                 Err(e) => Some(Message::error_response(None, e)),
             },
-            Err(LinesCodecError::MaxLineLengthExceeded) => Some(Message::error_response(
+            Frame::TooLong => Some(Message::error_response(
                 None,
                 RpcError::new(codes::INVALID_REQUEST, "line too long"),
             )),
-            Err(LinesCodecError::Io(e)) => {
-                tracing::debug!(error = %e, "connection read failed");
-                break;
-            }
         };
         if let Some(r) = reply {
             if tx.send(r).await.is_err() {
@@ -78,7 +110,43 @@ where
     }
     drop(tx);
     let _ = writer.await;
-    Ok(())
+}
+
+/// Serves paired Shells over WebSocket with mutual TLS (ARC-004). Each
+/// connection is either a one-time pairing or, for a paired device, the
+/// Shell protocol until the peer leaves or the device is revoked (SEC-030).
+pub async fn serve_remote(core: Core, listener: tokio::net::TcpListener) -> anyhow::Result<()> {
+    let pairing = core
+        .pairing()
+        .ok_or_else(|| anyhow::anyhow!("pairing state is unavailable; see the earlier error"))?
+        .clone();
+    let identity = pairing.identity()?;
+    let acceptor = tokio_rustls::TlsAcceptor::from(core_pair::tls::server_config(&identity)?);
+    let local = listener.local_addr()?;
+    pairing.set_addresses(core_pair::server::advertised_addresses(local));
+    tracing::info!(addr = %local, fingerprint = %identity.fingerprint().short(), "remote listener on");
+    loop {
+        let (tcp, peer) = listener.accept().await?;
+        let _ = tcp.set_nodelay(true);
+        let (core, pairing, acceptor) = (core.clone(), pairing.clone(), acceptor.clone());
+        tokio::spawn(async move {
+            match pairing.accept(&acceptor, tcp).await {
+                Ok(Accepted::Shell { ws, device }) => {
+                    tracing::info!(device = %device.device_id, %peer, "paired Shell connected");
+                    let ch = core_pair::server::shell_channel(*ws, pairing.devices(), &device);
+                    let conn = Conn {
+                        remote: Some(device.device_id.clone()),
+                        ..Conn::default()
+                    };
+                    let _guard = ch.guard;
+                    serve_frames(core, conn, ch.incoming.map(Frame::Text), ch.outgoing).await;
+                    tracing::info!(device = %device.device_id, "paired Shell disconnected");
+                }
+                Ok(Accepted::Paired(_)) => {}
+                Err(e) => tracing::debug!(error = %e, %peer, "remote connection refused"),
+            }
+        });
+    }
 }
 
 #[cfg(unix)]

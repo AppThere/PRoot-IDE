@@ -1,6 +1,6 @@
 # Status
 
-What exists today, by spec area. Run `scripts/req-coverage.sh` for the per-requirement test table (`STD-001`). At this commit, 71 of 169 requirement IDs have at least one test that names them, and 37 MUST requirements have none (listed at the end).
+What exists today, by spec area. Run `scripts/req-coverage.sh` for the per-requirement test table (`STD-001`). At this commit, 74 of 169 requirement IDs have at least one test that names them, and 35 MUST requirements have none (listed at the end).
 
 The first increment is the desktop path of spec section 15:
 - a Core daemon with the agent loop, served over the Shell protocol;
@@ -17,14 +17,15 @@ Android, LSP/DAP, the inference runtime and the extension runtime come next.
 | One schema, generated Rust and Kotlin types, golden files (`ARC-011`) | **Done**; `protocol-codegen --check` |
 | Many sessions per Core; agents survive a Shell disconnect (`ARC-005`) | **Done** |
 | Pi-compatible RPC on stdio (`ARC-013`) | **Partial**; see ADR 0007 |
-| Android Core through UniFFI in a foreground service (`ARC-003`), remote Core over WebSocket and mTLS (`ARC-004`) | Not started |
+| Remote Core over WebSocket and mutual TLS, pairing by 6-digit code or QR link (`ARC-004`, ADR 0009) | **Done** in the Core and the terminal Shell (`appd --listen`, `app pair`, `app --core`); tested over real TLS on loopback. Not yet in the Compose Shell; no mDNS discovery or QR rendering |
+| Android Core through UniFFI in a foreground service (`ARC-003`) | Not started |
 
 ## Platforms (PLT)
 
 | Area | State |
 | --- | --- |
 | Linux desktop | **Done** for everything above; macOS and Windows build paths exist (named pipe, packaging targets) but are untested |
-| Android builds in Termux or on a paired Core (`PLT-003`, `PLT-005`, `PLT-006`) | Decided (ADR 0008), not started. Needs `ARC-004` first, then an `aarch64-linux-android` `appd` for Termux |
+| Android builds in Termux or on a paired Core (`PLT-003`, `PLT-005`, `PLT-006`) | Decided (ADR 0008). The paired-Core path it needs (`ARC-004`) is done, including a caller-chosen pairing code for starting a Core in Termux. Next: an `aarch64-linux-android` `appd` for Termux and the Android Shell |
 | Windows shells (`PLT-004`), ROG Ally class devices (`PLT-002`) | Not started |
 
 ## Agent core (AGT)
@@ -91,6 +92,7 @@ Android, LSP/DAP, the inference runtime and the extension runtime come next.
 | --- | --- |
 | Host policy, redaction, permission classes, command classification | **Done** (`core-security`, ADR 0003) |
 | Socket permissions, workspace scoping of Shell file access | **Done** |
+| Per-device certificates for paired Shells; list and revoke, revoke closes connections at once (`SEC-030`) | **Done** for Shells; Node Agents are not built yet |
 | Sandboxed execution for `sandboxed_auto` | Not started; that mode currently asks |
 
 ## Engineering standards (STD)
@@ -105,15 +107,15 @@ Android, LSP/DAP, the inference runtime and the extension runtime come next.
 
 ## Untested MUST requirements
 
-These 37 MUST requirements have no test that names them:
+These 35 MUST requirements have no test that names them:
 
 - AGT-008
-- ARC-003, ARC-004
+- ARC-003
 - EDT-004, EDT-005, EDT-007, EDT-011, EDT-012, EDT-013, EDT-020, EDT-030
 - FRG-004, FRG-010
 - INF-005, INF-006, INF-014
 - NFR-023, NFR-041
-- PLT-001, PLT-002, PLT-003, PLT-005, PLT-006
+- PLT-001, PLT-002, PLT-003, PLT-006
 - PRV-003, PRV-007, PRV-009
 - STD-001, STD-012, STD-032
 - TOK-011, TOK-021, TOK-023

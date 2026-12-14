@@ -34,8 +34,9 @@ The full requirements live in [docs/spec/requirements.md](docs/spec/requirements
 | `core-infer` | GGUF reader, model profiles and the distributed placement planner |
 | `core-forge` | GitLab, Gitea and Forgejo clients, detection, OAuth PKCE and an offline queue |
 | `core-security` | Secrets redaction, host policy and permission classes |
-| `appd` | The Core daemon: Shell protocol over a Unix socket or named pipe, plus Pi-compatible RPC on stdio |
-| `app` | Terminal Shell: chat, sessions, status, plan, forge |
+| `core-pair` | Paired-Core connection: certificates, pairing codes (SPAKE2), paired devices, WebSocket over mutual TLS |
+| `appd` | The Core daemon: Shell protocol over a Unix socket or named pipe, over WebSocket and mutual TLS for paired Shells (`--listen`), plus Pi-compatible RPC on stdio |
+| `app` | Terminal Shell: chat, sessions, status, plan, forge, pairing and devices |
 
 ## Build and run
 
@@ -49,6 +50,14 @@ cargo run -p app -- status            # starts an in-process Core if appd is not
 cargo run -p appd                     # serve the Shell protocol on the per-user socket
 cargo run -p app -- chat --cwd ..     # chat in a workspace (needs Ollama, or a provider in config)
 cargo run -p appd -- --print-paths    # where config, sessions and the socket live
+
+# Paired Core (ADR 0009): on the workstation
+cargo run -p appd -- --listen 0.0.0.0:7443 --pair   # prints a code and a proot-ide://pair link
+cargo run -p app -- pair-code                       # or open a new code later
+cargo run -p app -- devices [--revoke DEVICE_ID]    # paired devices
+# on the other machine
+cargo run -p app -- pair 'proot-ide://pair?...' --as desk   # or: pair HOST:7443 --code 123456
+cargo run -p app -- --core desk status
 
 # Desktop Shell (attaches to appd, or starts it)
 cd ../shell

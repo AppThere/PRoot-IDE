@@ -3,7 +3,7 @@
   "$id": "app:shell-protocol",
   "title": "Shell protocol",
   "description": "JSON-RPC 2.0 payloads between a Shell and the Core (ARC-010). Single source of truth: Rust and Kotlin types are generated from this file (ARC-011). Edit it, then run `cargo run -p protocol-codegen` in core/.",
-  "x-protocol-version": "0.1.0",
+  "x-protocol-version": "0.2.0",
   "x-methods": {
     "core.hello": { "params": "HelloParams", "result": "HelloResult", "doc": "First call on every connection. The Shell refuses a Core with a different major version (ARC-012)." },
     "session.create": { "params": "SessionCreateParams", "result": "SessionInfo", "doc": "Start a new agent session in a workspace." },
@@ -17,7 +17,10 @@
     "a2ui.action": { "params": "A2uiActionParams", "result": "Ack", "doc": "A user action on an A2UI surface (A2U-021)." },
     "fs.list": { "params": "PathParams", "result": "FsListResult", "doc": "List a directory inside a workspace." },
     "fs.read": { "params": "PathParams", "result": "FsReadResult", "doc": "Read a text file (or its live buffer)." },
-    "models.list": { "params": "Empty", "result": "ModelListResult", "doc": "Configured models and their roles (PRV-004)." }
+    "models.list": { "params": "Empty", "result": "ModelListResult", "doc": "Configured models and their roles (PRV-004)." },
+    "pairing.start": { "params": "PairingStartParams", "result": "PairingOffer", "doc": "Open a one-time pairing code for a new Shell (ARC-004). Local Shells only; replaces any open code." },
+    "devices.list": { "params": "Empty", "result": "DeviceListResult", "doc": "Paired devices (SEC-030)." },
+    "devices.revoke": { "params": "DeviceRef", "result": "Ack", "doc": "Unpair a device and close its open connections (SEC-030). ok is false if it was not paired." }
   },
   "x-notifications": {
     "session.event": { "params": "SessionEventParams", "doc": "Ordered stream of agent events for one session." },
@@ -272,6 +275,38 @@
       },
       "required": ["id", "provider", "roles", "local"]
     },
-    "ModelListResult": { "type": "object", "properties": { "models": { "type": "array", "items": { "$ref": "#/$defs/ModelInfo" } } }, "required": ["models"] }
+    "ModelListResult": { "type": "object", "properties": { "models": { "type": "array", "items": { "$ref": "#/$defs/ModelInfo" } } }, "required": ["models"] },
+
+    "PairingStartParams": {
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "description": "Six digits chosen by the caller, such as the Android Shell starting a Core in Termux. Random when absent." }
+      }
+    },
+    "PairingOffer": {
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "description": "Six-digit code the user enters on the new Shell." },
+        "expiresAtMs": { "type": "integer", "format": "uint64", "description": "Unix time in milliseconds when the code stops working." },
+        "coreFingerprint": { "type": "string", "description": "SHA-256 of the Core's certificate, 64 hex digits." },
+        "addresses": { "type": "array", "items": { "type": "string" }, "description": "host:port addresses of the remote listener; empty when it is off." },
+        "uri": { "type": "string", "description": "proot-ide://pair link for a QR code; absent when the remote listener is off." }
+      },
+      "required": ["code", "expiresAtMs", "coreFingerprint", "addresses"]
+    },
+    "PairedDevice": {
+      "type": "object",
+      "properties": {
+        "deviceId": { "type": "string" },
+        "name": { "type": "string" },
+        "fingerprint": { "type": "string", "description": "SHA-256 of the device's certificate, 64 hex digits." },
+        "pairedAtMs": { "type": "integer", "format": "uint64" },
+        "lastSeenMs": { "type": "integer", "format": "uint64", "description": "0 if it has never connected." },
+        "connected": { "type": "boolean" }
+      },
+      "required": ["deviceId", "name", "fingerprint", "pairedAtMs", "lastSeenMs", "connected"]
+    },
+    "DeviceListResult": { "type": "object", "properties": { "devices": { "type": "array", "items": { "$ref": "#/$defs/PairedDevice" } } }, "required": ["devices"] },
+    "DeviceRef": { "type": "object", "properties": { "deviceId": { "type": "string" } }, "required": ["deviceId"] }
   }
 }

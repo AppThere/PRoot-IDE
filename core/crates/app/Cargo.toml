@@ -16,6 +16,7 @@ appd.workspace = true
 clap.workspace = true
 core-forge.workspace = true
 core-infer.workspace = true
+core-pair.workspace = true
 core-protocol.workspace = true
 serde.workspace = true
 serde_json.workspace = true

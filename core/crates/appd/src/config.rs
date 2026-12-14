@@ -203,6 +203,10 @@ impl Paths {
     pub fn sessions(&self) -> PathBuf {
         self.data_dir.join("sessions")
     }
+    /// Certificates, paired devices and paired Cores (ARC-004).
+    pub fn pairing(&self) -> PathBuf {
+        self.data_dir.join("pairing")
+    }
     pub fn user_skills(&self) -> PathBuf {
         self.config_dir.join("skills")
     }

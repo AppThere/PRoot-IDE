@@ -21,6 +21,8 @@ class GoldenFilesTest {
         "A2uiActionParams" to A2uiActionParams.serializer(),
         "A2uiMessageParams" to A2uiMessageParams.serializer(),
         "FsListResult" to FsListResult.serializer(),
+        "PairingOffer" to PairingOffer.serializer(),
+        "DeviceListResult" to DeviceListResult.serializer(),
     )
 
     /** Every key of [expected] is present in [actual] with an equal value. */

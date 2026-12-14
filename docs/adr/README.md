@@ -12,3 +12,4 @@ One file per decision (`STD-003`). An ADR is never edited after it is accepted. 
 | [0006](0006-forge-capability-thresholds.md) | Forge capability thresholds are from docs, not live instances | Accepted, to revisit |
 | [0007](0007-pi-rpc-compatibility.md) | Partial Pi RPC compatibility plus `ui_request` | Accepted |
 | [0008](0008-android-builds-termux-and-remote-core.md) | Android builds run in Termux or on a paired Core | Accepted |
+| [0009](0009-paired-core-transport.md) | Paired-Core connection: WebSocket, mutual TLS with pinned certificates, SPAKE2 pairing codes | Accepted |

@@ -9,7 +9,11 @@ Domain vocabulary for PRoot IDE (`STD-003`). Use these words in code, tests, iss
 - **Shell protocol**: JSON-RPC 2.0 over LF-delimited lines between a Shell and the Core. It is defined once in `protocol/shell-protocol.schema.json`, and both languages generate types from it (`ARC-011`). The first call is always `hello`, which gates on the major version.
 - **Endpoint**: where appd listens. That is a per-user Unix socket (mode 0600 in a 0700 directory) or the named pipe `\\.\pipe\proot-ide-<user>`.
 - **Tool location**: where a workspace's tools and builds run: **device** (the in-process Android Core with the system shell), **Termux** (an `appd` inside the Termux app, reached as a paired Core on loopback) or **remote** (a paired desktop Core). See ADR 0008.
-- **Paired Core**: a Core the Shell reaches over WebSocket with mutual TLS after a one-time pairing (`ARC-004`). This covers both a remote Core and a Core in Termux.
+- **Paired Core**: a Core the Shell reaches over WebSocket with mutual TLS after a one-time pairing (`ARC-004`). This covers both a remote Core and a Core in Termux. See ADR 0009.
+- **Remote listener**: the Core's WebSocket endpoint for paired Shells, on when `appd` runs with `--listen HOST:PORT` (default port 7443).
+- **Fingerprint**: the SHA-256 of a Core's or Shell's self-signed certificate. Peers recognise each other by it; no certificate authority is involved.
+- **Pairing offer**: a one-time 6-digit **pairing code** the Core opens for one new device, valid for 5 minutes and 5 attempts. Its **pairing link** (`proot-ide://pair?...`, the QR payload) adds the Core's address and fingerprint.
+- **Paired device**: a Shell the Core accepts, known by its fingerprint (`SEC-030`). Users list and revoke them; a revoke closes its connections at once.
 - **Node Agent**: `appd --node` on another device that lends its GPU or CPU to distributed inference (planned, `INF-001`).
 
 ## Agents

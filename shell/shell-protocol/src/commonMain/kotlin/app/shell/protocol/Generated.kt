@@ -11,7 +11,7 @@ import kotlinx.serialization.json.JsonClassDiscriminator
 import kotlinx.serialization.json.JsonElement
 
 /** Semantic version of the Shell protocol (ARC-012). */
-public const val PROTOCOL_VERSION: String = "0.1.0"
+public const val PROTOCOL_VERSION: String = "0.2.0"
 
 /** JSON-RPC method names, Shell to Core. */
 public object Methods {
@@ -19,12 +19,18 @@ public object Methods {
     public const val A2UI_ACTION: String = "a2ui.action"
     /** First call on every connection. The Shell refuses a Core with a different major version (ARC-012). */
     public const val CORE_HELLO: String = "core.hello"
+    /** Paired devices (SEC-030). */
+    public const val DEVICES_LIST: String = "devices.list"
+    /** Unpair a device and close its open connections (SEC-030). ok is false if it was not paired. */
+    public const val DEVICES_REVOKE: String = "devices.revoke"
     /** List a directory inside a workspace. */
     public const val FS_LIST: String = "fs.list"
     /** Read a text file (or its live buffer). */
     public const val FS_READ: String = "fs.read"
     /** Configured models and their roles (PRV-004). */
     public const val MODELS_LIST: String = "models.list"
+    /** Open a one-time pairing code for a new Shell (ARC-004). Local Shells only; replaces any open code. */
+    public const val PAIRING_START: String = "pairing.start"
     /** Cancel the running turn. */
     public const val SESSION_ABORT: String = "session.abort"
     /** Start a new agent session in a workspace. */
@@ -83,6 +89,16 @@ public data class AssistantMessageItem(
     public val text: String,
     public val thinking: String? = null,
 ) : TranscriptItem
+
+@Serializable
+public data class DeviceListResult(
+    public val devices: List<PairedDevice>,
+)
+
+@Serializable
+public data class DeviceRef(
+    public val deviceId: String,
+)
 
 @Serializable
 public class Empty {
@@ -167,6 +183,38 @@ public enum class NoticeLevel(public val wire: String) {
     @SerialName("warning") WARNING("warning"),
     @SerialName("error") ERROR("error"),
 }
+
+@Serializable
+public data class PairedDevice(
+    public val connected: Boolean,
+    public val deviceId: String,
+    /** SHA-256 of the device's certificate, 64 hex digits. */
+    public val fingerprint: String,
+    /** 0 if it has never connected. */
+    public val lastSeenMs: Long,
+    public val name: String,
+    public val pairedAtMs: Long,
+)
+
+@Serializable
+public data class PairingOffer(
+    /** host:port addresses of the remote listener; empty when it is off. */
+    public val addresses: List<String>,
+    /** Six-digit code the user enters on the new Shell. */
+    public val code: String,
+    /** SHA-256 of the Core's certificate, 64 hex digits. */
+    public val coreFingerprint: String,
+    /** Unix time in milliseconds when the code stops working. */
+    public val expiresAtMs: Long,
+    /** proot-ide://pair link for a QR code; absent when the remote listener is off. */
+    public val uri: String? = null,
+)
+
+@Serializable
+public data class PairingStartParams(
+    /** Six digits chosen by the caller, such as the Android Shell starting a Core in Termux. Random when absent. */
+    public val code: String? = null,
+)
 
 @Serializable
 public data class PathParams(

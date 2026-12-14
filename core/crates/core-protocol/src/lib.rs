@@ -90,6 +90,8 @@ mod tests {
                 "A2uiActionParams" => rt::<A2uiActionParams>(v),
                 "A2uiMessageParams" => rt::<A2uiMessageParams>(v),
                 "FsListResult" => rt::<FsListResult>(v),
+                "PairingOffer" => rt::<PairingOffer>(v),
+                "DeviceListResult" => rt::<DeviceListResult>(v),
                 other => Err(format!("no golden mapping for {other}")),
             }
         }

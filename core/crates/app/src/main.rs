@@ -1,6 +1,7 @@
 //! `app`: the terminal Shell (ARC-001).
 
 mod client;
+mod pairing;
 mod text_surface;
 
 use std::io::Write;
@@ -26,6 +27,10 @@ struct Cli {
     /// Host a Core in this process even if appd is running.
     #[arg(long, global = true)]
     embedded: bool,
+    /// Use a paired Core (by the name or address shown in `app cores`)
+    /// instead of the local one (ARC-004).
+    #[arg(long, global = true, value_name = "NAME")]
+    core: Option<String>,
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -65,6 +70,37 @@ enum Cmd {
         #[arg(long)]
         nodes: Option<PathBuf>,
     },
+    /// Pair this terminal with a Core on another machine (ARC-004). Takes the
+    /// `proot-ide://pair` link the Core printed, or its HOST:PORT and the code.
+    Pair {
+        /// Pairing link, or HOST[:PORT] of the Core's listener.
+        target: String,
+        /// The six-digit code shown by the Core (read from the link if it has one).
+        #[arg(long)]
+        code: Option<String>,
+        /// What the Core should call this device.
+        #[arg(long)]
+        name: Option<String>,
+        /// What this terminal should call the Core (default: its address).
+        #[arg(long = "as", value_name = "NAME")]
+        alias: Option<String>,
+    },
+    /// List the Cores this terminal has paired with, or forget one.
+    Cores {
+        #[arg(long, value_name = "NAME")]
+        forget: Option<String>,
+    },
+    /// Open a pairing code on this machine's Core for a new device.
+    PairCode {
+        /// Use these six digits instead of a random code.
+        #[arg(long)]
+        code: Option<String>,
+    },
+    /// List devices paired with the Core, or revoke one (SEC-030).
+    Devices {
+        #[arg(long, value_name = "DEVICE_ID")]
+        revoke: Option<String>,
+    },
     /// Identify a GitLab, Gitea or Forgejo instance.
     Forge {
         url: String,
@@ -77,15 +113,19 @@ enum Cmd {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
+    let via = client::Via {
+        embedded: cli.embedded,
+        core: cli.core.clone(),
+    };
     match cli.cmd {
         Cmd::Chat {
             cwd,
             model,
             mode,
             prompt,
-        } => chat(cli.embedded, cwd, model, mode, prompt).await,
+        } => chat(&via, cwd, model, mode, prompt).await,
         Cmd::Sessions => {
-            let (c, _) = Client::connect(cli.embedded).await?;
+            let (c, _) = Client::connect(&via).await?;
             c.hello().await?;
             let list: SessionListResult = c.call(methods::SESSION_LIST, json!({})).await?;
             if list.sessions.is_empty() {
@@ -104,7 +144,7 @@ async fn main() -> anyhow::Result<()> {
             Ok(())
         }
         Cmd::Status => {
-            let (c, _) = Client::connect(cli.embedded).await?;
+            let (c, _) = Client::connect(&via).await?;
             let h = c.hello().await?;
             println!(
                 "Core {} on {} ({}), protocol {}",
@@ -132,6 +172,23 @@ async fn main() -> anyhow::Result<()> {
             ctx,
             nodes,
         } => plan(gguf, params, bits, ctx, nodes),
+        Cmd::Pair {
+            target,
+            code,
+            name,
+            alias,
+        } => pairing::pair(&target, code, name, alias).await,
+        Cmd::Cores { forget } => pairing::cores(forget),
+        Cmd::PairCode { code } => {
+            let (c, _) = Client::connect(&via).await?;
+            c.hello().await?;
+            pairing::pair_code(&c, code).await
+        }
+        Cmd::Devices { revoke } => {
+            let (c, _) = Client::connect(&via).await?;
+            c.hello().await?;
+            pairing::devices(&c, revoke).await
+        }
         Cmd::Forge { url, token_env } => {
             let cred = match token_env {
                 Some(v) => core_forge::Credential::Token(
@@ -214,17 +271,21 @@ fn plan(
 }
 
 async fn chat(
-    embedded: bool,
+    via: &client::Via,
     cwd: PathBuf,
     model: Option<String>,
     mode: String,
     once: Option<String>,
 ) -> anyhow::Result<()> {
-    let (c, mut notes) = Client::connect(embedded).await?;
+    let (c, mut notes) = Client::connect(via).await?;
     c.hello().await?;
-    let cwd = cwd
-        .canonicalize()
-        .with_context(|| format!("workspace {}", cwd.display()))?;
+    // On a paired Core the workspace is a path on that machine.
+    let cwd = if via.core.is_some() {
+        cwd
+    } else {
+        cwd.canonicalize()
+            .with_context(|| format!("workspace {}", cwd.display()))?
+    };
     let info: SessionInfo = c
         .call(
             methods::SESSION_CREATE,

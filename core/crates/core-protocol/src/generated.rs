@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Semantic version of the Shell protocol (ARC-012).
-pub const PROTOCOL_VERSION: &str = "0.1.0";
+pub const PROTOCOL_VERSION: &str = "0.2.0";
 
 /// JSON-RPC method names, Shell to Core.
 pub mod methods {
@@ -14,6 +14,12 @@ pub mod methods {
     /// First call on every connection. The Shell refuses a Core with a different major version (ARC-012).
     /// Params: [`super::HelloParams`]. Result: [`super::HelloResult`].
     pub const CORE_HELLO: &str = "core.hello";
+    /// Paired devices (SEC-030).
+    /// Params: [`super::Empty`]. Result: [`super::DeviceListResult`].
+    pub const DEVICES_LIST: &str = "devices.list";
+    /// Unpair a device and close its open connections (SEC-030). ok is false if it was not paired.
+    /// Params: [`super::DeviceRef`]. Result: [`super::Ack`].
+    pub const DEVICES_REVOKE: &str = "devices.revoke";
     /// List a directory inside a workspace.
     /// Params: [`super::PathParams`]. Result: [`super::FsListResult`].
     pub const FS_LIST: &str = "fs.list";
@@ -23,6 +29,9 @@ pub mod methods {
     /// Configured models and their roles (PRV-004).
     /// Params: [`super::Empty`]. Result: [`super::ModelListResult`].
     pub const MODELS_LIST: &str = "models.list";
+    /// Open a one-time pairing code for a new Shell (ARC-004). Local Shells only; replaces any open code.
+    /// Params: [`super::PairingStartParams`]. Result: [`super::PairingOffer`].
+    pub const PAIRING_START: &str = "pairing.start";
     /// Cancel the running turn.
     /// Params: [`super::SessionRef`]. Result: [`super::Ack`].
     pub const SESSION_ABORT: &str = "session.abort";
@@ -102,6 +111,18 @@ pub struct AssistantMessageItem {
     pub text: String,
     #[serde(rename = "thinking", default, skip_serializing_if = "Option::is_none")]
     pub thinking: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct DeviceListResult {
+    #[serde(rename = "devices")]
+    pub devices: Vec<PairedDevice>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct DeviceRef {
+    #[serde(rename = "deviceId")]
+    pub device_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -221,6 +242,50 @@ impl NoticeLevel {
             Self::Error => "error",
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct PairedDevice {
+    #[serde(rename = "connected")]
+    pub connected: bool,
+    #[serde(rename = "deviceId")]
+    pub device_id: String,
+    /// SHA-256 of the device's certificate, 64 hex digits.
+    #[serde(rename = "fingerprint")]
+    pub fingerprint: String,
+    /// 0 if it has never connected.
+    #[serde(rename = "lastSeenMs")]
+    pub last_seen_ms: u64,
+    #[serde(rename = "name")]
+    pub name: String,
+    #[serde(rename = "pairedAtMs")]
+    pub paired_at_ms: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct PairingOffer {
+    /// host:port addresses of the remote listener; empty when it is off.
+    #[serde(rename = "addresses")]
+    pub addresses: Vec<String>,
+    /// Six-digit code the user enters on the new Shell.
+    #[serde(rename = "code")]
+    pub code: String,
+    /// SHA-256 of the Core's certificate, 64 hex digits.
+    #[serde(rename = "coreFingerprint")]
+    pub core_fingerprint: String,
+    /// Unix time in milliseconds when the code stops working.
+    #[serde(rename = "expiresAtMs")]
+    pub expires_at_ms: u64,
+    /// proot-ide://pair link for a QR code; absent when the remote listener is off.
+    #[serde(rename = "uri", default, skip_serializing_if = "Option::is_none")]
+    pub uri: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct PairingStartParams {
+    /// Six digits chosen by the caller, such as the Android Shell starting a Core in Termux. Random when absent.
+    #[serde(rename = "code", default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]

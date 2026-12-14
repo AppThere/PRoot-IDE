@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core-security", "crates/protocol-codegen", "crates/core-protocol", "crates/core-ai", "crates/core-ide", "crates/core-skills", "crates/core-a2ui", "crates/core-sched", "crates/core-agent", "crates/core-infer", "crates/core-forge", "crates/appd", "crates/app"]
+members = ["crates/core-security", "crates/protocol-codegen", "crates/core-protocol", "crates/core-ai", "crates/core-ide", "crates/core-skills", "crates/core-a2ui", "crates/core-sched", "crates/core-agent", "crates/core-infer", "crates/core-forge", "crates/core-pair", "crates/appd", "crates/app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -26,6 +26,7 @@ core-sched = { path = "crates/core-sched" }
 core-forge = { path = "crates/core-forge" }
 core-a2ui = { path = "crates/core-a2ui" }
 core-security = { path = "crates/core-security" }
+core-pair = { path = "crates/core-pair" }
 protocol-codegen = { path = "crates/protocol-codegen" }
 appd = { path = "crates/appd" }
 
@@ -54,3 +55,13 @@ clap = { version = "4", features = ["derive"] }
 directories = "5"
 toml = "0.8"
 serde_yaml = "0.9"
+# Paired-Core connection (ARC-004, ADR 0009). ring, not aws-lc, so the
+# Android targets cross-compile without cmake.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "logging"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging"] }
+tokio-tungstenite = { version = "0.26", default-features = false, features = ["handshake"] }
+rcgen = { version = "0.13", default-features = false, features = ["crypto", "ring"] }
+spake2 = "0.4"
+hmac = "0.12"
+sha2 = "0.10"
+base64 = "0.22"

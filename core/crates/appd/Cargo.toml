@@ -17,6 +17,7 @@ core-a2ui.workspace = true
 core-agent.workspace = true
 core-ai.workspace = true
 core-ide.workspace = true
+core-pair.workspace = true
 core-protocol.workspace = true
 core-sched.workspace = true
 core-security.workspace = true
@@ -27,6 +28,7 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+tokio-rustls.workspace = true
 tokio-util.workspace = true
 toml.workspace = true
 tracing.workspace = true
@@ -34,3 +36,4 @@ tracing-subscriber.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+tokio-tungstenite.workspace = true

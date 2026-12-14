@@ -13,6 +13,14 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot};
 
+/// Which Core to talk to.
+pub struct Via {
+    /// Host a Core in this process even if appd is running.
+    pub embedded: bool,
+    /// A paired Core's name or address (ARC-004).
+    pub core: Option<String>,
+}
+
 type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Message>>>>;
 
 pub struct Client {
@@ -71,11 +79,24 @@ impl Client {
         )
     }
 
-    /// Connects to the local `appd`, or hosts a Core in-process.
-    pub async fn connect(embedded: bool) -> anyhow::Result<(Self, mpsc::Receiver<Message>)> {
+    /// Connects to a paired Core, the local `appd`, or a Core hosted
+    /// in-process, as `via` says.
+    pub async fn connect(via: &Via) -> anyhow::Result<(Self, mpsc::Receiver<Message>)> {
         let paths = appd::Paths::discover();
+        if let Some(name) = &via.core {
+            let book = core_pair::client::CoreBook::open(&crate::pairing::book_path(&paths))?;
+            let core = book.find(name).cloned().with_context(|| {
+                format!("no paired Core called {name}; run `app cores` to list them")
+            })?;
+            let id = crate::pairing::identity(&paths)?;
+            let ws = core_pair::client::connect(&core, &id)
+                .await
+                .with_context(|| format!("connecting to {} ({})", core.name, core.addr))?;
+            let (r, w) = tokio::io::split(core_pair::client::into_lines(ws));
+            return Ok(Self::over(r, w, format!("{} ({})", core.name, core.addr)));
+        }
         let endpoint = paths.endpoint();
-        if !embedded {
+        if !via.embedded {
             #[cfg(unix)]
             if let Ok(s) = tokio::net::UnixStream::connect(&endpoint).await {
                 let (r, w) = s.into_split();
